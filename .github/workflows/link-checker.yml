@@ -6,12 +6,18 @@ on:
     - cron: '0 9 * * *'
   workflow_dispatch: # Allow manual triggering
   push:
+    # Only the verified default branch may start a live directory scan.
+    branches: [main]
     paths:
       - 'README.md'
       - '.github/workflows/link-checker.yml'
+      - 'scripts/link-health.cjs'
+      - 'tests/link-report.test.cjs'
 
 jobs:
   check-links:
+    # Review branches may be pushed without probing third-party sites or posting issues.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -26,6 +32,9 @@ jobs:
       with:
         node-version: '20'
         
+    - name: Test reporting with synthetic replies
+      run: node --test tests/link-report.test.cjs
+
     - name: Install dependencies
       run: |
         npm init -y
@@ -35,12 +44,14 @@ jobs:
       run: |
         cat > check-links.js << 'EOF'
         const fs = require('fs');
+        const { httpVerdict } = require('./scripts/link-health.cjs');
         const axios = require('axios');
         const markdownLinkExtractor = require('markdown-link-extractor');
         
         class LinkChecker {
           constructor() {
             this.brokenLinks = [];
+            this.httpWarningLinks = [];
             this.successfulLinks = [];
             this.timeoutLinks = [];
             this.redirectLoopLinks = []; // For redirect issues
@@ -102,21 +113,23 @@ jobs:
                   },
                   maxRedirects: 10,
                   validateStatus: function (status) {
-                    // Accept 2xx, 3xx, 4xx, and 5xx - basically any response means the link works
+                    // Return the status for classification; receiving a response alone is not success.
                     return status >= 200 && status < 600;
                   }
                 });
                 
-                this.successfulLinks.push({
-                  url: url,
-                  status: response.status,
-                  finalUrl: response.request.res.responseUrl || url,
-                  statusNote: response.status >= 400 ? 'Working (with restrictions/errors)' : 'Working normally'
-                });
-                
-                const statusEmoji = response.status >= 500 ? '🔧' : response.status >= 400 ? '🛡️' : '✅';
-                console.log(`${statusEmoji} ${url} - Status: ${response.status}`);
-                return true;
+                const status = response.status;
+                const finalUrl = response.request?.res?.responseUrl || url;
+                const verdict = httpVerdict(status);
+                if (verdict.kind === 'available') {
+                  this.successfulLinks.push({ url, status, finalUrl, statusNote: verdict.note });
+                  console.log(`✅ ${url} - HTTP ${status}`);
+                  return true;
+                }
+                const destination = verdict.kind === 'missing' ? this.brokenLinks : this.httpWarningLinks;
+                destination.push({ url, status, finalUrl, error: verdict.note });
+                console.log(`${verdict.kind === 'missing' ? '❌' : '⚠️'} ${url} - HTTP ${status}: ${verdict.note}`);
+                return false;
                 
               } catch (error) {
                 const errorInfo = {
@@ -127,18 +140,13 @@ jobs:
                 };
 
                 if (this.isHeaderOverflowError(error)) {
-                  this.successfulLinks.push({
-                    url,
-                    status: 'Header overflow',
-                    finalUrl: error.response?.request?.res?.responseUrl || url,
-                    statusNote: 'Working (response headers exceeded parser limit)'
-                  });
-                  console.log(`🛡️ ${url} - Reachable but response headers exceeded parser limit`);
-                  return true;
+                  this.httpWarningLinks.push({ url, status: 'Unparsed', error: 'Response headers exceeded the parser limit' });
+                  console.log(`⚠️ ${url} - response status could not be confirmed`);
+                  return false;
                 }
                 
                 if (attempt === maxRetries) {
-                  // Only categorize as broken if we can't reach the server at all
+                  // Timeouts, certificate and redirect failures have separate warning categories.
                   if (error.code === 'ECONNABORTED' || error.message.includes('timeout')) {
                     this.timeoutLinks.push(errorInfo);
                     console.log(`⏱️ ${url} - Timeout (unreachable)`);
@@ -206,10 +214,12 @@ jobs:
                 successful: this.successfulLinks.length,
                 broken: this.brokenLinks.length,
                 certificateWarnings: this.certificateWarningLinks.length,
+                httpWarnings: this.httpWarningLinks.length,
                 timeout: this.timeoutLinks.length,
                 redirectLoops: this.redirectLoopLinks.length
               },
               brokenLinks: this.brokenLinks,
+              httpWarningLinks: this.httpWarningLinks,
               certificateWarningLinks: this.certificateWarningLinks,
               timeoutLinks: this.timeoutLinks,
               redirectLoopLinks: this.redirectLoopLinks,
@@ -222,15 +232,16 @@ jobs:
             // Generate summary for GitHub Actions
             console.log('\n=== LINK CHECK SUMMARY ===');
             console.log(`Total links checked: ${this.totalChecked}`);
-            console.log(`✅ Working (including 403/500): ${this.successfulLinks.length}`);
+            console.log(`✅ Final HTTP 2xx responses: ${this.successfulLinks.length}`);
+            console.log(`⚠️ Access/status unverified: ${this.httpWarningLinks.length}`);
             console.log(`❌ Unreachable/Broken: ${this.brokenLinks.length}`);
             console.log(`🛡️ TLS certificate warnings: ${this.certificateWarningLinks.length}`);
             console.log(`⏱️ Timeout: ${this.timeoutLinks.length}`);
             console.log(`🔄 Redirect loops: ${this.redirectLoopLinks.length}`);
             
-            // Only treat truly unreachable links as critical issues
+            // Known missing resources and unreachable addresses are actionable; uncertain access is a warning.
             const criticalIssues = this.brokenLinks.length;
-            const warningIssues = this.certificateWarningLinks.length + this.timeoutLinks.length + this.redirectLoopLinks.length;
+            const warningIssues = this.certificateWarningLinks.length + this.timeoutLinks.length + this.redirectLoopLinks.length + this.httpWarningLinks.length;
             
             if (this.brokenLinks.length > 0) {
               console.log('\n=== UNREACHABLE LINKS (CRITICAL) ===');
@@ -295,15 +306,16 @@ jobs:
           issueBody += `**Report generated:** ${report.timestamp}\n\n`;
           issueBody += `## Summary\n`;
           issueBody += `- 📊 Total links checked: ${report.summary.totalChecked}\n`;
-          issueBody += `- ✅ Working (including 403/500): ${report.summary.successful}\n`;
+          issueBody += `- ✅ Final HTTP 2xx responses: ${report.summary.successful}\n`;
+          issueBody += `- ⚠️ Access/status unverified: ${report.summary.httpWarnings}\n`;
           issueBody += `- ❌ **Unreachable/Broken: ${report.summary.broken}**\n`;
           issueBody += `- 🛡️ TLS certificate warnings: ${report.summary.certificateWarnings}\n`;
           issueBody += `- ⏱️ Timeout: ${report.summary.timeout}\n`;
           issueBody += `- 🔄 Redirect loops: ${report.summary.redirectLoops}\n\n`;
           
           if (report.brokenLinks.length > 0) {
-            issueBody += `## 🚨 Critical: Unreachable Links\n\n`;
-            issueBody += `These links are completely unreachable and need attention:\n\n`;
+            issueBody += `## 🚨 Critical: Missing or unreachable links\n\n`;
+            issueBody += `The listed resource was reported missing or could not be reached:\n\n`;
             report.brokenLinks.forEach(link => {
               issueBody += `- ❌ [${link.url}](${link.url})\n`;
               issueBody += `  - **Error:** ${link.error}\n`;
@@ -379,6 +391,6 @@ jobs:
       if: steps.check-links.outputs.broken_count == 0
       run: |
         echo "🎉 No unreachable links found!"
-        echo "✅ All links are working (including those with 403/500 status codes)"
-        echo "⚠️ Warnings: ${{ steps.check-links.outputs.warning_count }} (TLS certificate issues, timeouts, or redirects)"
+        echo "HTTP responses do not verify that providers are free, available, or usable without signup."
+        echo "⚠️ Warnings: ${{ steps.check-links.outputs.warning_count }} (unverified HTTP status, TLS, timeouts, or redirects)"
         echo "📊 Full report available in artifacts."
