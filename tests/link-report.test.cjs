@@ -4,6 +4,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { PassThrough } = require('node:stream');
 const root = path.join(__dirname, '..');
 const yaml = fs.readFileSync(path.join(root, '.github/workflows/link-checker.yml'), 'utf8');
 const embedded = /cat > check-links\.js << 'EOF'\n([\s\S]*?)\n        EOF/.exec(yaml);
@@ -15,16 +16,27 @@ const source = embedded[1].replace(/^ {8}/gm, '');
 async function simulate(reply) {
   const url = 'https://fixture.invalid/listing';
   let report, outputs = '', calls = 0;
+  const bodies = [], requestOptions = [];
   const fakeFs = {
     readFileSync(p) { assert.equal(p, 'README.md'); return 'fixture'; },
     writeFileSync(p, data) { assert.equal(p, 'link-check-report.json'); report = JSON.parse(data); },
     appendFileSync(p, data) { assert.equal(p, 'fake-output'); outputs += data; },
   };
-  const fakeAxios = { async get(target) {
+  const fakeAxios = { async get(target, options) {
     calls++;
     assert.equal(target, url);
-    if (reply instanceof Error) throw reply;
-    return { status: reply, request: { res: { responseUrl: url } } };
+    requestOptions.push(options);
+    if (reply instanceof Error) {
+      if (reply.response) {
+        const body = new PassThrough();
+        bodies.push(body);
+        throw Object.assign(new Error(reply.message), reply, { response: { ...reply.response, data: body } });
+      }
+      throw reply;
+    }
+    const body = new PassThrough();
+    bodies.push(body);
+    return { status: reply, data: body, request: { res: { responseUrl: url } } };
   }};
   await vm.runInNewContext(source, {
     require(id) {
@@ -35,11 +47,22 @@ async function simulate(reply) {
       throw new Error('unexpected dependency: ' + id);
     },
     console: { log() {}, error() {} },
+    AbortSignal,
     process: { env: { GITHUB_OUTPUT: 'fake-output' }, exit(code) { throw Error('exit ' + code); } },
     setTimeout(fn) { fn(); },
   });
   assert.equal(report.summary.totalChecked, 1);
   assert.ok(calls >= 1 && calls <= 2);
+  // Assert outside the production error handler; it must not turn a bad
+  // test option into an ordinary simulated network failure.
+  for (const options of requestOptions) {
+    assert.equal(options.responseType, 'stream');
+    assert.equal(options.decompress, false);
+    assert.equal(options.headers['Accept-Encoding'], 'identity');
+    assert.equal(options.timeout, 20000);
+    assert.ok(options.signal instanceof AbortSignal);
+  }
+  for (const body of bodies) assert.equal(body.destroyed, true, 'response stream released at headers');
   return { report, outputs };
 }
 for (const [status, group] of [
@@ -73,4 +96,17 @@ test('TLS error stays a warning; no successful response claimed', async () => {
 test('review refs are excluded before the external scan; dispatch also has a default-ref guard', () => {
   assert.match(yaml, /^  push:\n(?:    #[^\n]*\n)*    branches: \[main\]\n    paths:/m);
   assert.match(yaml, /^  check-links:\n(?:    #[^\n]*\n)*    if: github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)\n    runs-on:/m);
+});
+
+test('a rejected response body is also released and never counted as successful', async () => {
+  const err = Object.assign(new Error('synthetic timeout'), { code: 'ECONNABORTED', response: { status: 503 } });
+  const { report } = await simulate(err);
+  assert.equal(report.summary.successful, 0);
+  assert.equal(report.timeoutLinks.length, 1);
+});
+test('the total-attempt deadline is reported as a timeout rather than a dead link', async () => {
+  const err = Object.assign(new Error('canceled'), { code: 'ERR_CANCELED' });
+  const { report } = await simulate(err);
+  assert.equal(report.timeoutLinks.length, 1);
+  assert.equal(report.brokenLinks.length, 0);
 });

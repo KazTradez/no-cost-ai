@@ -88,6 +88,12 @@ jobs:
                 && /(certificate|self signed|unable to verify the first certificate|hostname\/ip does not match certificate)/i.test(error.message));
           }
         
+          discardBody(response) {
+            // Directory health uses only response headers/status. Never
+            // consume an arbitrary remote body or decompress its content.
+            if (typeof response?.data?.destroy === 'function') response.data.destroy();
+          }
+
           async checkLink(url, maxRetries = 2) {
             for (let attempt = 1; attempt <= maxRetries; attempt++) {
               try {
@@ -97,12 +103,15 @@ jobs:
                 const userAgent = this.userAgents[attempt % this.userAgents.length];
                 
                 const response = await axios.get(url, {
-                  timeout: 20000, // 20 seconds
+                  timeout: 20000, // inactivity bound
+                  signal: AbortSignal.timeout(20000), // total attempt bound, including redirects
+                  responseType: 'stream',
+                  decompress: false,
                   headers: {
                     'User-Agent': userAgent,
                     'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
                     'Accept-Language': 'en-US,en;q=0.9',
-                    'Accept-Encoding': 'gzip, deflate, br',
+                    'Accept-Encoding': 'identity',
                     'Cache-Control': 'no-cache',
                     'Pragma': 'no-cache',
                     'Sec-Fetch-Dest': 'document',
@@ -118,6 +127,7 @@ jobs:
                   }
                 });
                 
+                this.discardBody(response);
                 const status = response.status;
                 const finalUrl = response.request?.res?.responseUrl || url;
                 const verdict = httpVerdict(status);
@@ -132,6 +142,7 @@ jobs:
                 return false;
                 
               } catch (error) {
+                this.discardBody(error.response);
                 const errorInfo = {
                   url: url,
                   error: error.message,
@@ -147,7 +158,7 @@ jobs:
                 
                 if (attempt === maxRetries) {
                   // Timeouts, certificate and redirect failures have separate warning categories.
-                  if (error.code === 'ECONNABORTED' || error.message.includes('timeout')) {
+                  if (error.code === 'ECONNABORTED' || error.code === 'ERR_CANCELED' || error.message.includes('timeout')) {
                     this.timeoutLinks.push(errorInfo);
                     console.log(`⏱️ ${url} - Timeout (unreachable)`);
                   } else if (error.message.includes('Maximum redirect') || error.message.includes('too many redirects')) {
