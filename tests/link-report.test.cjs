@@ -5,6 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { PassThrough } = require('node:stream');
+const { EventEmitter } = require('node:events');
+const https = require('node:https');
 const root = path.join(__dirname, '..');
 const yaml = fs.readFileSync(path.join(root, '.github/workflows/link-checker.yml'), 'utf8');
 const embedded = /cat > check-links\.js << 'EOF'\n([\s\S]*?)\n        EOF/.exec(yaml);
@@ -13,37 +15,50 @@ const source = embedded[1].replace(/^ {8}/gm, '');
 
 // Execute the exact embedded checker with only fake replies and in-memory
 // report/output files. An unexpected import is an immediate test failure.
-async function simulate(reply, redirectedTo) {
-  const url = 'https://fixture.invalid/listing';
+async function simulate(reply, redirectedTo, fixture = {}) {
+  const url = fixture.url || 'https://fixture.invalid/listing';
+  const publicHttps = require(path.join(root, 'scripts/public-https.cjs'));
   let report, outputs = '', calls = 0;
-  const bodies = [], requestOptions = [], logs = [];
+  const bodies = [], requestOptions = [], resolutions = [], logs = [];
   const fakeFs = {
     readFileSync(p) { assert.equal(p, 'README.md'); return 'fixture'; },
     writeFileSync(p, data) { assert.equal(p, 'link-check-report.json'); report = JSON.parse(data); },
     appendFileSync(p, data) { assert.equal(p, 'fake-output'); outputs += data; },
   };
-  const fakeAxios = { async get(target, options) {
+  const fakeResolver = async (host, options) => {
+    resolutions.push({ host, options });
+    return fixture.resolve ? fixture.resolve(host) : [{ address: '93.184.216.34', family: 4 }];
+  };
+  const fakeRequest = (options, onResponse) => {
     calls++;
-    assert.equal(target, url);
     requestOptions.push(options);
-    if (reply instanceof Error) {
-      if (reply.response) {
-        const body = new PassThrough();
-        bodies.push(body);
-        throw Object.assign(new Error(reply.message), reply, { response: { ...reply.response, data: body } });
+    const req = new EventEmitter();
+    req.destroy = err => { if (err) queueMicrotask(() => req.emit('error', err)); };
+    queueMicrotask(() => {
+      if (reply instanceof Error) {
+        req.emit('error', reply);
+        return;
       }
-      throw reply;
-    }
-    const body = new PassThrough();
-    bodies.push(body);
-    return { status: reply, data: body, request: { res: { responseUrl: redirectedTo || url } } };
-  }};
+      const body = new PassThrough();
+      bodies.push(body);
+      const redirect = redirectedTo && calls === 1;
+      body.statusCode = redirect ? 302 : reply;
+      body.headers = redirect ? { location: redirectedTo } : {};
+      onResponse(body);
+    });
+    return req;
+  };
   await vm.runInNewContext(source, {
     require(id) {
       if (id === 'fs') return fakeFs;
-      if (id === 'axios') return fakeAxios;
       if (id === 'markdown-link-extractor') return () => [url];
       if (id === './scripts/link-health.cjs') return require(path.join(root, 'scripts/link-health.cjs'));
+      if (id === './scripts/public-https.cjs') return {
+        publicHttpsUrl: publicHttps.publicHttpsUrl,
+        getPublicHttps: (target, options) => publicHttps.getPublicHttps(target, {
+          ...options, resolve: fakeResolver, request: fakeRequest,
+        }),
+      };
       throw new Error('unexpected dependency: ' + id);
     },
     console: { log(...values) { logs.push(values.join(" ")); }, error(...values) { logs.push(values.join(" ")); } },
@@ -52,18 +67,30 @@ async function simulate(reply, redirectedTo) {
     setTimeout(fn) { fn(); },
   });
   assert.equal(report.summary.totalChecked, 1);
-  assert.ok(calls >= 1 && calls <= 2);
-  // Assert outside the production error handler; it must not turn a bad
-  // test option into an ordinary simulated network failure.
+  if (fixture.expectedRequests !== undefined) assert.equal(calls, fixture.expectedRequests);
+  else assert.ok(calls >= 1 && calls <= 4);
+  // Assert actual direct connection options outside the error handler.
+  for (const { options } of resolutions) {
+    assert.equal(options.family, 4);
+    assert.equal(options.all, true);
+    assert.equal(options.verbatim, true);
+  }
   for (const options of requestOptions) {
-    assert.equal(options.responseType, 'stream');
-    assert.equal(options.decompress, false);
+    assert.equal(options.hostname, '93.184.216.34', 'TCP target is the pinned validated address');
+    assert.equal(options.headers.Host, options.servername);
+    assert.equal(options.rejectUnauthorized, true);
+    assert.equal(options.family, 4);
+    assert.equal(options.port, 443);
+    assert.equal(options.method, 'GET');
     assert.equal(options.headers['Accept-Encoding'], 'identity');
     assert.equal(options.timeout, 20000);
     assert.ok(options.signal instanceof AbortSignal);
+    assert.ok(options.agent instanceof https.Agent);
+    assert.notEqual(options.agent, https.globalAgent);
+    assert.equal(typeof options.checkServerIdentity, 'function');
   }
   for (const body of bodies) assert.equal(body.destroyed, true, 'response stream released at headers');
-  return { report, outputs, logs };
+  return { report, outputs, logs, calls, resolutions };
 }
 for (const [status, group] of [
   [200, 'successfulLinks'], [204, 'successfulLinks'], [301, 'httpWarningLinks'],
@@ -98,11 +125,10 @@ test('review refs are excluded before the external scan; dispatch also has a def
   assert.match(yaml, /^  check-links:\n(?:    #[^\n]*\n)*    if: github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)\n    runs-on:/m);
 });
 
-test('a rejected response body is also released and never counted as successful', async () => {
-  const err = Object.assign(new Error('synthetic timeout'), { code: 'ECONNABORTED', response: { status: 503 } });
-  const { report } = await simulate(err);
+test('a non-success HTTP response body is also released and never counted as successful', async () => {
+  const { report } = await simulate(503);
   assert.equal(report.summary.successful, 0);
-  assert.equal(report.timeoutLinks.length, 1);
+  assert.equal(report.httpWarningLinks.length, 1);
 });
 test('the total-attempt deadline is reported as a timeout rather than a dead link', async () => {
   const err = Object.assign(new Error('canceled'), { code: 'ERR_CANCELED' });
@@ -114,7 +140,8 @@ test('the total-attempt deadline is reported as a timeout rather than a dead lin
 test('supported runtime and credential/lifecycle safeguards remain enabled', () => {
   assert.match(yaml, /uses: actions\/checkout@v4\n      with:\n        persist-credentials: false/);
   assert.match(yaml, /node-version: '22\.24\.0'/);
-  assert.match(yaml, /^        npm install --ignore-scripts --no-audit --no-fund axios markdown-link-extractor$/m);
+  assert.match(yaml, /^        npm install --ignore-scripts --no-audit --no-fund markdown-link-extractor$/m);
+  assert.doesNotMatch(yaml, /require\('axios'\)/);
   assert.doesNotMatch(yaml, /^        npm install axios cheerio/m);
 });
 
@@ -155,4 +182,37 @@ test('redirect responses retain only an indicator, not destination credentials o
   }
   const {report}=await simulate(200);
   assert.equal(report.successfulLinks[0].redirected,false);
+});
+
+test('non-HTTPS and rejected credential-bearing source links never reach DNS or transport', async () => {
+  for (const url of ['http://fixture.invalid/listing', 'https://name:synthetic-private-token@fixture.invalid/listing']) {
+    const { report, outputs, logs, resolutions } = await simulate(200, undefined, { url, expectedRequests: 0 });
+    assert.equal(resolutions.length, 0);
+    assert.equal(report.summary.broken, 0);
+    assert.equal(report.httpWarningLinks.length, 1);
+    assert.equal(report.httpWarningLinks[0].url, '[refused link]');
+    assert.equal(report.httpWarningLinks[0].sourceIndex, 1);
+    assert.match(outputs, /broken_count=0(?:\n|$)/);
+    assert.ok(![JSON.stringify(report), logs.join(' ')].some(text => text.includes('synthetic-private-token')));
+  }
+});
+test('a nonpublic DNS answer is warning-only and never reaches a request', async () => {
+  const { report, outputs, resolutions } = await simulate(200, undefined, {
+    expectedRequests: 0, resolve: () => [{ address: '10.0.0.1', family: 4 }],
+  });
+  assert.equal(resolutions.length, 1, 'policy refusal is not retried');
+  assert.equal(report.summary.broken, 0);
+  assert.equal(report.httpWarningLinks.length, 1);
+  assert.match(outputs, /broken_count=0(?:\n|$)/);
+});
+test('redirect to a nonpublic resolution never reaches the second request or discloses its path', async () => {
+  const { report, logs, resolutions } = await simulate(404, 'https://redirect.invalid/synthetic-private-token', {
+    expectedRequests: 1,
+    resolve: host => [{ address: host === 'redirect.invalid' ? '10.0.0.1' : '93.184.216.34', family: 4 }],
+  });
+  assert.equal(resolutions.length, 2);
+  assert.equal(report.summary.broken, 0);
+  assert.equal(report.httpWarningLinks.length, 1);
+  assert.ok(!JSON.stringify(report).includes('synthetic-private-token'));
+  assert.ok(!logs.join(' ').includes('synthetic-private-token'));
 });

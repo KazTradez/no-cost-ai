@@ -12,7 +12,9 @@ on:
       - 'README.md'
       - '.github/workflows/link-checker.yml'
       - 'scripts/link-health.cjs'
+      - 'scripts/public-https.cjs'
       - 'tests/link-report.test.cjs'
+      - 'tests/public-https.test.cjs'
 
 jobs:
   check-links:
@@ -36,7 +38,7 @@ jobs:
         node-version: '22.24.0'
         
     - name: Test reporting with synthetic replies
-      run: node --test tests/link-report.test.cjs
+      run: node --test tests/link-report.test.cjs tests/public-https.test.cjs
 
     - name: Install dependencies
       run: |
@@ -44,14 +46,14 @@ jobs:
         # No lifecycle scripts from the mutable package graph. Cheerio is
         # already declared transitively by the Markdown link extractor.
         # A verified lockfile is still needed for reproducibility.
-        npm install --ignore-scripts --no-audit --no-fund axios markdown-link-extractor
+        npm install --ignore-scripts --no-audit --no-fund markdown-link-extractor
         
     - name: Create link checker script
       run: |
         cat > check-links.js << 'EOF'
         const fs = require('fs');
         const { httpVerdict } = require('./scripts/link-health.cjs');
-        const axios = require('axios');
+        const { publicHttpsUrl, getPublicHttps } = require('./scripts/public-https.cjs');
         const markdownLinkExtractor = require('markdown-link-extractor');
         
         class LinkChecker {
@@ -94,51 +96,39 @@ jobs:
                 && /(certificate|self signed|unable to verify the first certificate|hostname\/ip does not match certificate)/i.test(error.message));
           }
         
-          discardBody(response) {
-            // Directory health uses only response headers/status. Never
-            // consume an arbitrary remote body or decompress its content.
-            if (typeof response?.data?.destroy === 'function') response.data.destroy();
-          }
+          async checkLink(input, sourceIndex, maxRetries = 2) {
+            let url;
+            try {
+              url = publicHttpsUrl(input).href;
+            } catch {
+              // Never log or publish rejected input, which may contain
+              // credentials, a private destination, or control characters.
+              this.httpWarningLinks.push({
+                url: '[refused link]', sourceIndex, status: 'Not checked',
+                error: 'Public HTTPS safety policy refused the listed link'
+              });
+              return false;
+            }
 
-          async checkLink(url, maxRetries = 2) {
             for (let attempt = 1; attempt <= maxRetries; attempt++) {
               try {
                 console.log(`Checking: ${url} (attempt ${attempt}/${maxRetries})`);
-                
-                // Rotate user agents for each attempt
                 const userAgent = this.userAgents[attempt % this.userAgents.length];
-                
-                const response = await axios.get(url, {
-                  timeout: 20000, // inactivity bound
-                  signal: AbortSignal.timeout(20000), // total attempt bound, including redirects
-                  responseType: 'stream',
-                  decompress: false,
+
+                const response = await getPublicHttps(url, {
+                  signal: AbortSignal.timeout(20000), // total attempt, across DNS and all hops
                   headers: {
                     'User-Agent': userAgent,
-                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
                     'Accept-Language': 'en-US,en;q=0.9',
-                    'Accept-Encoding': 'identity',
                     'Cache-Control': 'no-cache',
-                    'Pragma': 'no-cache',
-                    'Sec-Fetch-Dest': 'document',
-                    'Sec-Fetch-Mode': 'navigate',
-                    'Sec-Fetch-Site': 'none',
-                    'Sec-Fetch-User': '?1',
-                    'Upgrade-Insecure-Requests': '1'
-                  },
-                  maxRedirects: 10,
-                  validateStatus: function (status) {
-                    // Return the status for classification; receiving a response alone is not success.
-                    return status >= 200 && status < 600;
+                    'Pragma': 'no-cache'
                   }
                 });
-                
-                this.discardBody(response);
                 const status = response.status;
                 // Redirect URLs can contain opaque, private query/path data.
                 // Report that a redirect happened without copying its target.
-                const responseUrl = response.request?.res?.responseUrl;
-                const redirected = typeof responseUrl === 'string' && responseUrl !== url;
+                const redirected = response.redirected;
                 const verdict = httpVerdict(status);
                 if (verdict.kind === 'available') {
                   this.successfulLinks.push({ url, status, redirected, statusNote: verdict.note });
@@ -151,11 +141,16 @@ jobs:
                 return false;
                 
               } catch (error) {
-                this.discardBody(error?.response);
                 // External transport diagnostics may include private URLs or
                 // arbitrary remote text. Never publish them in issues/logs.
                 const message = typeof error?.message === 'string' ? error.message : '';
                 const warning = note => ({ url, error: note, status: 'No confirmed response' });
+
+                if (error?.code === 'OUTBOUND_POLICY') {
+                  this.httpWarningLinks.push(warning('Public HTTPS safety policy refused the target or redirect'));
+                  console.log(`⚠️ ${url} - Target or redirect refused by public HTTPS policy`);
+                  return false; // never retry a refused destination
+                }
 
                 if (this.isHeaderOverflowError(error)) {
                   this.httpWarningLinks.push({ url, status: 'Unparsed', error: 'Response headers exceeded the parser limit' });
@@ -165,7 +160,7 @@ jobs:
                 
                 if (attempt === maxRetries) {
                   // Timeouts, certificate and redirect failures have separate warning categories.
-                  if (error?.code === 'ECONNABORTED' || error?.code === 'ERR_CANCELED' || message.includes('timeout')) {
+                  if (error?.code === 'ECONNABORTED' || error?.code === 'ERR_CANCELED' || error?.code === 'ABORT_ERR' || error?.code === 'ETIMEDOUT' || message.includes('timeout')) {
                     this.timeoutLinks.push(warning('Request timed out before confirming the final status'));
                     console.log(`⏱️ ${url} - Status unverified (timeout)`);
                   } else if (error?.code === 'ERR_FR_TOO_MANY_REDIRECTS' || message.includes('Maximum redirect') || message.includes('too many redirects')) {
@@ -193,7 +188,7 @@ jobs:
             const links = markdownLinkExtractor(content);
             // Filter out internal links, mailto links, and duplicates
             const filteredLinks = [...new Set(links.filter(link => 
-              link.startsWith('http://') || link.startsWith('https://')
+              typeof link === 'string' && /^https?:\/\//i.test(link)
             ))];
             return filteredLinks;
           }
@@ -209,7 +204,7 @@ jobs:
               
               // Check links with some delay to avoid overwhelming servers
               for (let i = 0; i < links.length; i++) {
-                await this.checkLink(links[i]);
+                await this.checkLink(links[i], i + 1);
                 
                 // Add delay between requests to be respectful
                 if (i < links.length - 1) {
