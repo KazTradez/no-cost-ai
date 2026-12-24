@@ -26,11 +26,14 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        persist-credentials: false
       
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: '20'
+        # Supported LTS security release; recheck official advisories before changing.
+        node-version: '22.24.0'
         
     - name: Test reporting with synthetic replies
       run: node --test tests/link-report.test.cjs
@@ -38,7 +41,10 @@ jobs:
     - name: Install dependencies
       run: |
         npm init -y
-        npm install axios cheerio markdown-link-extractor
+        # No lifecycle scripts from the mutable package graph. Cheerio is
+        # already declared transitively by the Markdown link extractor.
+        # A verified lockfile is still needed for reproducibility.
+        npm install --ignore-scripts --no-audit --no-fund axios markdown-link-extractor
         
     - name: Create link checker script
       run: |

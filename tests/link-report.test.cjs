@@ -110,3 +110,10 @@ test('the total-attempt deadline is reported as a timeout rather than a dead lin
   assert.equal(report.timeoutLinks.length, 1);
   assert.equal(report.brokenLinks.length, 0);
 });
+
+test('supported runtime and credential/lifecycle safeguards remain enabled', () => {
+  assert.match(yaml, /uses: actions\/checkout@v4\n      with:\n        persist-credentials: false/);
+  assert.match(yaml, /node-version: '22\.24\.0'/);
+  assert.match(yaml, /^        npm install --ignore-scripts --no-audit --no-fund axios markdown-link-extractor$/m);
+  assert.doesNotMatch(yaml, /^        npm install axios cheerio/m);
+});
