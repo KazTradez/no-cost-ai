@@ -13,8 +13,10 @@ on:
       - '.github/workflows/link-checker.yml'
       - 'scripts/link-health.cjs'
       - 'scripts/public-https.cjs'
+      - 'scripts/directory-links.cjs'
       - 'tests/link-report.test.cjs'
       - 'tests/public-https.test.cjs'
+      - 'tests/directory-links.test.cjs'
 
 jobs:
   check-links:
@@ -38,23 +40,15 @@ jobs:
         node-version: '22.24.0'
         
     - name: Test reporting with synthetic replies
-      run: node --test tests/link-report.test.cjs tests/public-https.test.cjs
+      run: node --test tests/link-report.test.cjs tests/public-https.test.cjs tests/directory-links.test.cjs
 
-    - name: Install dependencies
-      run: |
-        npm init -y
-        # No lifecycle scripts from the mutable package graph. Cheerio is
-        # already declared transitively by the Markdown link extractor.
-        # A verified lockfile is still needed for reproducibility.
-        npm install --ignore-scripts --no-audit --no-fund markdown-link-extractor
-        
     - name: Create link checker script
       run: |
         cat > check-links.js << 'EOF'
         const fs = require('fs');
         const { httpVerdict } = require('./scripts/link-health.cjs');
         const { publicHttpsUrl, getPublicHttps } = require('./scripts/public-https.cjs');
-        const markdownLinkExtractor = require('markdown-link-extractor');
+        const { extractDirectoryLinks } = require('./scripts/directory-links.cjs');
         
         class LinkChecker {
           constructor() {
@@ -185,14 +179,9 @@ jobs:
           }
         
           extractLinksFromMarkdown(content) {
-            const links = markdownLinkExtractor(content);
-            // Filter out internal links, mailto links, and duplicates
-            const filteredLinks = [...new Set(links.filter(link => 
-              typeof link === 'string' && /^https?:\/\//i.test(link)
-            ))];
-            return filteredLinks;
+            return extractDirectoryLinks(content);
           }
-        
+
           async checkAllLinks() {
             try {
               // Read README.md

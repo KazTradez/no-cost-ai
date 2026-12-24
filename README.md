@@ -202,6 +202,8 @@
 
 Contributions are welcome. Please open an issue or pull request to add a service or update existing information. Ensure all additions follow the established format.
 
+Use single-line inline Markdown links or images with a plain HTTP(S) destination, as in the existing tables. The dependency-free checker intentionally supports this directory format, not arbitrary Markdown. Explicit web URLs in raw, reference, or HTML links, single-line code spans, fenced examples, or HTML comments are refused before any request. Percent-encode destination characters that are also Markdown delimiters. The directory input is limited to 1 MiB and 512 link occurrences. The HTTPS safety policy still applies independently to every extracted target.
+
 
 > [!WARNING]
 > **Use these services at your own risk.**

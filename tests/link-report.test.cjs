@@ -21,7 +21,7 @@ async function simulate(reply, redirectedTo, fixture = {}) {
   let report, outputs = '', calls = 0;
   const bodies = [], requestOptions = [], resolutions = [], logs = [];
   const fakeFs = {
-    readFileSync(p) { assert.equal(p, 'README.md'); return 'fixture'; },
+    readFileSync(p) { assert.equal(p, 'README.md'); return fixture.markdown ?? '[Fixture](' + url + ')'; },
     writeFileSync(p, data) { assert.equal(p, 'link-check-report.json'); report = JSON.parse(data); },
     appendFileSync(p, data) { assert.equal(p, 'fake-output'); outputs += data; },
   };
@@ -51,7 +51,7 @@ async function simulate(reply, redirectedTo, fixture = {}) {
   await vm.runInNewContext(source, {
     require(id) {
       if (id === 'fs') return fakeFs;
-      if (id === 'markdown-link-extractor') return () => [url];
+      if (id === './scripts/directory-links.cjs') return require(path.join(root, 'scripts/directory-links.cjs'));
       if (id === './scripts/link-health.cjs') return require(path.join(root, 'scripts/link-health.cjs'));
       if (id === './scripts/public-https.cjs') return {
         publicHttpsUrl: publicHttps.publicHttpsUrl,
@@ -140,7 +140,8 @@ test('the total-attempt deadline is reported as a timeout rather than a dead lin
 test('supported runtime and credential/lifecycle safeguards remain enabled', () => {
   assert.match(yaml, /uses: actions\/checkout@v4\n      with:\n        persist-credentials: false/);
   assert.match(yaml, /node-version: '22\.24\.0'/);
-  assert.match(yaml, /^        npm install --ignore-scripts --no-audit --no-fund markdown-link-extractor$/m);
+  assert.doesNotMatch(yaml, /\bnpm\s+(?:install|init|ci)\b/);
+  assert.match(yaml, /require\('\.\/scripts\/directory-links\.cjs'\)/);
   assert.doesNotMatch(yaml, /require\('axios'\)/);
   assert.doesNotMatch(yaml, /^        npm install axios cheerio/m);
 });
@@ -215,4 +216,13 @@ test('redirect to a nonpublic resolution never reaches the second request or dis
   assert.equal(report.httpWarningLinks.length, 1);
   assert.ok(!JSON.stringify(report).includes('synthetic-private-token'));
   assert.ok(!logs.join(' ').includes('synthetic-private-token'));
+});
+
+test('unsupported directory format aborts before any request or partial report', async () => {
+  let lookedUp = 0;
+  await assert.rejects(simulate(200, undefined, {
+    markdown: '[valid](https://fixture.invalid/valid)\nhttps://fixture.invalid/raw',
+    resolve: () => { lookedUp++; return []; },
+  }), /exit 1/);
+  assert.equal(lookedUp, 0);
 });
