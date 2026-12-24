@@ -74,8 +74,8 @@ jobs:
           }
 
           isHeaderOverflowError(error) {
-            return error.code === 'HPE_HEADER_OVERFLOW'
-              || (typeof error.message === 'string' && /header overflow/i.test(error.message));
+            return error?.code === 'HPE_HEADER_OVERFLOW'
+              || (typeof error?.message === 'string' && /header overflow/i.test(error.message));
           }
 
           isTlsCertificateError(error) {
@@ -89,8 +89,8 @@ jobs:
               'ERR_TLS_CERT_ALTNAME_INVALID'
             ];
 
-            return certificateErrorCodes.includes(error.code)
-              || (typeof error.message === 'string'
+            return certificateErrorCodes.includes(error?.code)
+              || (typeof error?.message === 'string'
                 && /(certificate|self signed|unable to verify the first certificate|hostname\/ip does not match certificate)/i.test(error.message));
           }
         
@@ -135,26 +135,27 @@ jobs:
                 
                 this.discardBody(response);
                 const status = response.status;
-                const finalUrl = response.request?.res?.responseUrl || url;
+                // Redirect URLs can contain opaque, private query/path data.
+                // Report that a redirect happened without copying its target.
+                const responseUrl = response.request?.res?.responseUrl;
+                const redirected = typeof responseUrl === 'string' && responseUrl !== url;
                 const verdict = httpVerdict(status);
                 if (verdict.kind === 'available') {
-                  this.successfulLinks.push({ url, status, finalUrl, statusNote: verdict.note });
+                  this.successfulLinks.push({ url, status, redirected, statusNote: verdict.note });
                   console.log(`✅ ${url} - HTTP ${status}`);
                   return true;
                 }
                 const destination = verdict.kind === 'missing' ? this.brokenLinks : this.httpWarningLinks;
-                destination.push({ url, status, finalUrl, error: verdict.note });
+                destination.push({ url, status, redirected, error: verdict.note });
                 console.log(`${verdict.kind === 'missing' ? '❌' : '⚠️'} ${url} - HTTP ${status}: ${verdict.note}`);
                 return false;
                 
               } catch (error) {
-                this.discardBody(error.response);
-                const errorInfo = {
-                  url: url,
-                  error: error.message,
-                  code: error.code,
-                  status: error.response?.status || 'No response'
-                };
+                this.discardBody(error?.response);
+                // External transport diagnostics may include private URLs or
+                // arbitrary remote text. Never publish them in issues/logs.
+                const message = typeof error?.message === 'string' ? error.message : '';
+                const warning = note => ({ url, error: note, status: 'No confirmed response' });
 
                 if (this.isHeaderOverflowError(error)) {
                   this.httpWarningLinks.push({ url, status: 'Unparsed', error: 'Response headers exceeded the parser limit' });
@@ -164,19 +165,20 @@ jobs:
                 
                 if (attempt === maxRetries) {
                   // Timeouts, certificate and redirect failures have separate warning categories.
-                  if (error.code === 'ECONNABORTED' || error.code === 'ERR_CANCELED' || error.message.includes('timeout')) {
-                    this.timeoutLinks.push(errorInfo);
-                    console.log(`⏱️ ${url} - Timeout (unreachable)`);
-                  } else if (error.message.includes('Maximum redirect') || error.message.includes('too many redirects')) {
-                    this.redirectLoopLinks.push(errorInfo);
-                    console.log(`🔄 ${url} - Redirect loop detected`);
+                  if (error?.code === 'ECONNABORTED' || error?.code === 'ERR_CANCELED' || message.includes('timeout')) {
+                    this.timeoutLinks.push(warning('Request timed out before confirming the final status'));
+                    console.log(`⏱️ ${url} - Status unverified (timeout)`);
+                  } else if (error?.code === 'ERR_FR_TOO_MANY_REDIRECTS' || message.includes('Maximum redirect') || message.includes('too many redirects')) {
+                    this.redirectLoopLinks.push(warning('Redirect limit exceeded before confirming the final status'));
+                    console.log(`🔄 ${url} - Redirect limit exceeded`);
                   } else if (this.isTlsCertificateError(error)) {
-                    this.certificateWarningLinks.push(errorInfo);
-                    console.log(`🛡️ ${url} - TLS certificate warning: ${error.message}`);
+                    this.certificateWarningLinks.push(warning('TLS certificate validation failed'));
+                    console.log(`🛡️ ${url} - TLS certificate warning`);
                   } else {
-                    // Network errors, DNS failures, connection refused, etc.
-                    this.brokenLinks.push(errorInfo);
-                    console.log(`✗ ${url} - Unreachable: ${error.message}`);
+                    // DNS and connection failures reflect this runner's access,
+                    // not proof that the listed resource is permanently missing.
+                    this.httpWarningLinks.push(warning('Network access could not be verified from this runner'));
+                    console.log(`⚠️ ${url} - Network access unverified`);
                   }
                   return false;
                 } else {
@@ -218,7 +220,7 @@ jobs:
               this.generateReport();
               
             } catch (error) {
-              console.error('Error during link checking:', error);
+              console.error('Link checking failed before a complete report could be produced');
               process.exit(1);
             }
           }
@@ -251,17 +253,17 @@ jobs:
             console.log(`Total links checked: ${this.totalChecked}`);
             console.log(`✅ Final HTTP 2xx responses: ${this.successfulLinks.length}`);
             console.log(`⚠️ Access/status unverified: ${this.httpWarningLinks.length}`);
-            console.log(`❌ Unreachable/Broken: ${this.brokenLinks.length}`);
+            console.log(`❌ Resources reported missing (HTTP 404/410): ${this.brokenLinks.length}`);
             console.log(`🛡️ TLS certificate warnings: ${this.certificateWarningLinks.length}`);
             console.log(`⏱️ Timeout: ${this.timeoutLinks.length}`);
             console.log(`🔄 Redirect loops: ${this.redirectLoopLinks.length}`);
             
-            // Known missing resources and unreachable addresses are actionable; uncertain access is a warning.
+            // Only an explicit final HTTP 404 or 410 is critical; uncertain access is a warning.
             const criticalIssues = this.brokenLinks.length;
             const warningIssues = this.certificateWarningLinks.length + this.timeoutLinks.length + this.redirectLoopLinks.length + this.httpWarningLinks.length;
             
             if (this.brokenLinks.length > 0) {
-              console.log('\n=== UNREACHABLE LINKS (CRITICAL) ===');
+              console.log('\n=== RESOURCES REPORTED MISSING (CRITICAL) ===');
               this.brokenLinks.forEach(link => {
                 console.log(`❌ ${link.url} - ${link.error} (Status: ${link.status})`);
               });
@@ -325,14 +327,14 @@ jobs:
           issueBody += `- 📊 Total links checked: ${report.summary.totalChecked}\n`;
           issueBody += `- ✅ Final HTTP 2xx responses: ${report.summary.successful}\n`;
           issueBody += `- ⚠️ Access/status unverified: ${report.summary.httpWarnings}\n`;
-          issueBody += `- ❌ **Unreachable/Broken: ${report.summary.broken}**\n`;
+          issueBody += `- ❌ **Resources reported missing (HTTP 404/410): ${report.summary.broken}**\n`;
           issueBody += `- 🛡️ TLS certificate warnings: ${report.summary.certificateWarnings}\n`;
           issueBody += `- ⏱️ Timeout: ${report.summary.timeout}\n`;
           issueBody += `- 🔄 Redirect loops: ${report.summary.redirectLoops}\n\n`;
           
           if (report.brokenLinks.length > 0) {
-            issueBody += `## 🚨 Critical: Missing or unreachable links\n\n`;
-            issueBody += `The listed resource was reported missing or could not be reached:\n\n`;
+            issueBody += `## 🚨 Critical: Resources reported missing\n\n`;
+            issueBody += `The final HTTP response reported the listed resource missing (404 or 410):\n\n`;
             report.brokenLinks.forEach(link => {
               issueBody += `- ❌ [${link.url}](${link.url})\n`;
               issueBody += `  - **Error:** ${link.error}\n`;
@@ -407,7 +409,7 @@ jobs:
     - name: Comment on success
       if: steps.check-links.outputs.broken_count == 0
       run: |
-        echo "🎉 No unreachable links found!"
+        echo "No resources were reported missing (HTTP 404 or 410)."
         echo "HTTP responses do not verify that providers are free, available, or usable without signup."
         echo "⚠️ Warnings: ${{ steps.check-links.outputs.warning_count }} (unverified HTTP status, TLS, timeouts, or redirects)"
         echo "📊 Full report available in artifacts."
