@@ -29,15 +29,16 @@ jobs:
       
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
       
     - name: Setup Node.js
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         # Supported LTS security release; recheck official advisories before changing.
-        node-version: '22.24.0'
+        node-version: '24.24.0'
+        package-manager-cache: false
         
     - name: Test reporting with synthetic replies
       run: node --test tests/link-report.test.cjs tests/public-https.test.cjs tests/directory-links.test.cjs
@@ -292,14 +293,15 @@ jobs:
       run: node check-links.js
       
     - name: Upload report artifact
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: link-check-report-${{ github.run_number }}
         path: link-check-report.json
+        if-no-files-found: error
         
     - name: Create issue for broken links
       if: steps.check-links.outputs.broken_count > 0
-      uses: actions/github-script@v7
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       with:
         script: |
           const fs = require('fs');

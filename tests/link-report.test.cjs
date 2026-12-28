@@ -138,8 +138,8 @@ test('the total-attempt deadline is reported as a timeout rather than a dead lin
 });
 
 test('supported runtime and credential/lifecycle safeguards remain enabled', () => {
-  assert.match(yaml, /uses: actions\/checkout@v4\n      with:\n        persist-credentials: false/);
-  assert.match(yaml, /node-version: '22\.24\.0'/);
+  assert.match(yaml, /uses: actions\/checkout@[a-f0-9]{40} # v\d+\.\d+\.\d+\n      with:\n        persist-credentials: false/);
+  assert.match(yaml, /node-version: '24\.24\.0'/);
   assert.doesNotMatch(yaml, /\bnpm\s+(?:install|init|ci)\b/);
   assert.match(yaml, /require\('\.\/scripts\/directory-links\.cjs'\)/);
   assert.doesNotMatch(yaml, /require\('axios'\)/);
@@ -225,4 +225,17 @@ test('unsupported directory format aborts before any request or partial report',
     resolve: () => { lookedUp++; return []; },
   }), /exit 1/);
   assert.equal(lookedUp, 0);
+});
+
+test('only immutable full-commit action references and a patched Node runtime are used', () => {
+  const refs = [...yaml.matchAll(/^\s*uses:\s+(\S+)/gm)].map(match => match[1]);
+  assert.equal(refs.length, 4);
+  assert.deepEqual(refs.map(ref => ref.split('@')[0]), [
+    'actions/checkout', 'actions/setup-node', 'actions/upload-artifact', 'actions/github-script',
+  ]);
+  for (const ref of refs) assert.match(ref, /@\p{ASCII_Hex_Digit}{40}$/u);
+  assert.match(yaml, /^        node-version: '24\.24\.0'$/m);
+  assert.match(yaml, /^        package-manager-cache: false$/m);
+  assert.match(yaml, /^        persist-credentials: false$/m);
+  assert.match(yaml, /^        if-no-files-found: error$/m);
 });
