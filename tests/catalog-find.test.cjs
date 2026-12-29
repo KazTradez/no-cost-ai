@@ -1,0 +1,92 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { catalogRows, findCatalog } = require('../scripts/catalog-find.cjs');
+const row = (name, models, limits) => '| [' + name + '](https://example.test/' + name + ') | ' + models + ' | ' + limits + ' |';
+const header = '| Link | Free Models | Limits |\n| --- | --- | --- |';
+const fixture = [
+  '## Leaderboards', '| [rank](https://example.test/rank) | Not a provider |',
+  '## No Signup Required', '### Chat Interfaces', header,
+  row('Alpha', 'Model X', '10 requests'), row('Beta', 'Model Y', ''),
+  '| `removed` *(removed: unreachable)* | old | none |',
+  '### Voice & Music', header, row('Speaker', 'TTS', 'Short \\| clips'),
+  '## Signup Required', '### Chat Interfaces', header,
+  row('Alpha', 'Model X', 'Some credits'),
+  '### Developer APIs & Platforms', header,
+  '| [API](https://example.test/api) | model excerpt [...]',
+  '## Contributing', '[docs](https://example.test/docs)',
+].join('\n');
+
+test('indexes only provider rows, retains group and topic/source line evidence', () => {
+  const rows = catalogRows(fixture);
+  assert.deepEqual(rows.map(x => x.listingLabel), ['Alpha','Beta','Speaker','Alpha','API']);
+  assert.equal(rows[0].sourceLine, 7);
+  assert.equal(rows[0].signupAsListed, 'no-signup-listed');
+  assert.equal(rows[3].signupAsListed, 'signup-listed');
+  assert.equal(rows[2].category, 'voice');
+  assert.equal(rows[2].limitsText, 'Short | clips');
+  assert.equal(rows[1].sourceStatus, 'incomplete-directory-row');
+  assert.equal(rows[4].limitsText, null);
+  assert.equal(rows[4].sourceStatus, 'incomplete-directory-row');
+});
+test('filters by exact listed signup, category, literal case-insensitive query; never deduplicates cross-group listings', () => {
+  assert.equal(findCatalog(fixture, { query: 'MODEL x' }).matchedRows, 2);
+  const one = findCatalog(fixture, { signup: 'signup-listed', category:'chat', query:'alpha' });
+  assert.equal(one.matchedRows, 1);
+  assert.equal(one.rows[0].limitsText, 'Some credits');
+  assert.equal(findCatalog(fixture,{query:'.*'}).matchedRows,0);
+});
+test('counts all matches before cap and identifies incomplete selected rows', () => {
+  const report = findCatalog(fixture, { limit: 1 });
+  assert.equal(report.matchedRows,5);
+  assert.equal(report.incompleteMatches,2);
+  assert.equal(report.truncated,true);
+  assert.equal(report.rows.length,1);
+  assert.equal(findCatalog(fixture,{category:'ide'}).matchedRows,0);
+  assert.match(report.caveat,/unverified/);
+  assert.match(report.sourceDigestSha256,/^[a-f0-9]{64}$/);
+});
+test('removes URL destinations and retains reference labels; CRLF same row projection', () => {
+  const withRef = fixture.replace('10 requests','10 requests [verify](https://example.test/reference)');
+  const report = findCatalog(withRef);
+  assert.equal(report.rows[0].limitsText,'10 requests verify');
+  assert.doesNotMatch(JSON.stringify(report), /https?:\/\//);
+  assert.deepEqual(catalogRows(withRef.replaceAll('\n','\r\n')),catalogRows(withRef));
+  assert.notEqual(report.sourceDigestSha256,findCatalog(fixture).sourceDigestSha256);
+});
+test('bounded input and invalid filter refusal, no interpreting patterns or options', () => {
+  for (const filter of [{limit:0},{limit:101},{limit:NaN},{query:'x'.repeat(101)},{category:'unknown'},{signup:'free'}])
+    assert.throws(()=>findCatalog(fixture,filter),/Invalid catalog filter/);
+  assert.throws(()=>catalogRows('x'.repeat(1024*1024+1)),/limit/);
+});
+test('refuses hidden layout, control characters, unknown/repeated groups, malformed rows and hidden links', () => {
+  for (const input of [
+    fixture.replace('### Chat Interfaces','<!--\n### Chat Interfaces\n-->'),
+    fixture.replace('### Chat Interfaces','### New Unknown Topic'),
+    fixture.replace('### Chat Interfaces','### Chat Interfaces\n### Chat Interfaces'),
+    fixture.replace('Model X','Model X\u202e'),
+    fixture.replace('Model X','Model X\u001b'),
+    fixture.replace('Model X','Model X | unexpected'),
+    fixture.replace(header,'| Link | Free Models | Limits |'),
+    fixture.replace('## Signup Required','## No Signup Required'),
+    fixture.replace('Model X','<!-- https://example.test/hidden -->'),
+  ]) assert.throws(()=>catalogRows(input));
+});
+test('real checked-in directory and actual CLI: no provider selection, no destinations or network', () => {
+  const readme = readFileSync(join(__dirname,'..','README.md'),'utf8');
+  const real = findCatalog(readme,{category:'api', query:'ollama'});
+  assert.ok(real.directoryRows > 60 && real.matchedRows >= 2);
+  assert.ok(real.rows.some(x=>x.listingLabel==='ollama.com'));
+  assert.doesNotMatch(JSON.stringify(real), /https?:\/\//);
+  const script = join(__dirname,'..','scripts','catalog-find.cjs');
+  const got = spawnSync(process.execPath,[script,'--category','api','--query','ollama'],{encoding:'utf8',timeout:5000});
+  assert.equal(got.status,0,got.stderr);
+  assert.deepEqual(JSON.parse(got.stdout),real);
+  const bad = spawnSync(process.execPath,[script,'--limit','0'],{encoding:'utf8',timeout:5000});
+  assert.equal(bad.status,1);
+  assert.equal(bad.stdout,'');
+  assert.match(bad.stderr,/No requests made/);
+});

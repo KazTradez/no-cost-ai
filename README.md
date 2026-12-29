@@ -62,6 +62,14 @@
 
 ---
 
+## Offline catalog discovery
+
+Find entries in this checkout without visiting any listed service. With Node.js 22 or 24, run:
+- `node scripts/catalog-find.cjs --category api --query ollama`
+- `node scripts/catalog-find.cjs --signup no-signup-listed --category voice --limit 10`
+
+The JSON report includes exact source line numbers, a README SHA-256, total matches before the result cap, and flags for incomplete rows. It reports only what this directory lists, not verified pricing, availability, account requirements, safety or permission to use a provider. External link destinations are intentionally omitted; inspect the source manually. This tool makes no network requests and must not be used to automatically route tasks or submit sensitive data.
+
 ## No Signup Required
 
 ### Chat Interfaces

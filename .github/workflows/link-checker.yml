@@ -41,7 +41,7 @@ jobs:
         package-manager-cache: false
         
     - name: Test reporting with synthetic replies
-      run: node --test tests/link-report.test.cjs tests/public-https.test.cjs tests/directory-links.test.cjs
+      run: node --test tests/link-report.test.cjs tests/public-https.test.cjs tests/directory-links.test.cjs tests/catalog-find.test.cjs
 
     - name: Create link checker script
       run: |
