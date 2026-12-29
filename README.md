@@ -120,7 +120,7 @@
 | --- | --- | --- |
 | [uncloseai.com](https://uncloseai.com/) |`Hermes AI`, `Qwen 3 Coder`, `TTS Speech`|Unlimited, OpenAI-compatible API|
 | [github/ollamafreeapi](https://github.com/mfoud444/ollamafreeapi/) |`Too many to list..`|Unknown|
-| [ollama.com](https://ollama.com) |`Too many to list..`|Unlimited run on cloud or local machine|
+| [ollama.com](https://ollama.com) | Local models on your own hardware | Local inference has no Ollama subscription or per-token charge; hardware and electricity costs remain. Cloud requires sign-in and hosted usage is priced per token: do not assume it is free. [Official pricing](https://ollama.com/pricing), [local/cloud setup](https://docs.ollama.com/quickstart) (checked 2026-12-29). |
 | [g4f.dev](https://g4f.dev/docs/ready_to_use.html) | `qroq`, `ollama`, `pollinations.ai`, `nvidia`, `grok`, `gemini`, `gpt-oss-120b` (requires g4f.dev [Api Key](https://g4f.dev/api_key.html) Jus[...]
 
 ---

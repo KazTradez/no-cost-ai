@@ -87,3 +87,21 @@ test('Runway free-plan listing is account-based, bounded, and cites reviewed off
   assert.equal(guestRows.length, Number(content.match(/\| \[🎞️ Media\]\(#media-generation\)\s*\| (\d+)/)[1]));
   assert.equal(signupRows.length, Number(content.match(/\| \[🎞️ Media\]\(#media-generation-1\)\s*\| (\d+)/)[1]));
 });
+
+test('Ollama no-signup listing is local-only and distinguishes metered hosted usage', () => {
+  const content = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const [guest, signup] = content.split(/^## Signup Required$/m);
+  assert.ok(signup);
+  const rows = guest.split(/^### Developer APIs & Platforms$/m)[1].split(/^---$/m)[0]
+    .split(/\r?\n/).filter(line => /^\| \[/.test(line));
+  const ollama = rows.filter(line => /^\| \[ollama\.com\]/.test(line));
+  assert.equal(ollama.length, 1);
+  assert.match(ollama[0], /Local inference has no Ollama subscription or per-token charge; hardware and electricity costs remain/);
+  assert.match(ollama[0], /Cloud requires sign-in and hosted usage is priced per token: do not assume it is free/);
+  assert.doesNotMatch(ollama[0], /unlimited.*cloud/i);
+  const sources = links(ollama[0]);
+  assert.ok(sources.includes('https://ollama.com/pricing'));
+  assert.ok(sources.includes('https://docs.ollama.com/quickstart'));
+  assert.match(ollama[0], /checked 2026-12-29/);
+  assert.equal(rows.length, Number(content.match(/\| \[🔧 APIs\]\(#developer-apis--platforms\)\s*\| (\d+)/)[1]));
+});
