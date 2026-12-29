@@ -80,7 +80,7 @@ The JSON report includes exact source line numbers, a README SHA-256, total matc
 | [g4f.dev](https://g4f.dev/) | `200+ tons of local models`|`Unlimited`|
 | [t3.chat](https://t3.chat/) | `Multiple models` | `Unlimited/Unknown` |
 | [sharedchat.cn](https://sharedchat.cn)|`gpt-4o`, `o3`, `o3-pro`, `o4-mini`, `o4-mini-high`|`Unlimited` but may be hard to get a responce as many others use it aswell but it really does work|
-| [chatgpt.com](https://chatgpt.com) |`GPT 3.5`, `GPT‑4 o`| `5-10 messages` of GPT 4o |
+| [chatgpt.com](https://chatgpt.com) | ChatGPT web (specific signed-out model not verified) | Guest chat is offered in supported regions. Exact signed-out quota and model are not stated in the official FAQ; limits vary by plan/model, so do not assume signed-in Free allowances apply when signed out. [Official FAQ](https://help.openai.com/en/articles/12677804-what-is-chatgpt-faq) (checked 2026-12-29). |
 | [chat.mistral.ai](https://chat.mistral.ai) |`Le Chat`| `10 Messages` Resets Every 24h |
 | [perplexity.ai](https://perplexity.ai) |`GPT 3.5`, `GPT-4.1`, `Claude 4.0 Sonnet`|<kbd>• 3 Pro searches per day/unlimited basic quick searches. <br><br>• Up to 5 follow-up questions every 4 [...]
 | [grok.com](https://grok.com/chat) |`Grok 3` | `3 messages` every 2 h|
@@ -145,7 +145,7 @@ The JSON report includes exact source line numbers, a README SHA-256, total matc
 | [poe.com](https://poe.com) |`Too many to list..`|`3,000 tokens` resets every 24h|
 | [origin.eqing.tech](https://origin.eqing.tech/), Backup [site.eqing.tech](https://site.eqing.tech/) |`gpt-4o-mini`, `gpt-4o-mini-image-free`, `gpt-4o-free`, `grok-3-free`, `gemini-2.0-flash-fre[...]
 | [huggingface.co](https://huggingface.co/spaces) | Too many to list.. | Unlimited, User Generated Content|
-| [claude.ai](https://claude.ai) | `claude-sonnet-4.5`, `claude-haiku-4.5` | Usage limit Depending on Demand, resets every 5 hours|
+| [claude.ai](https://claude.ai) | Claude free web chat (specific free model IDs not verified) | The free account session allowance resets every five hours; messages depend on demand and additional restrictions may apply. This web chat listing does not establish free API or Claude Code access. [Official free-plan FAQ](https://support.claude.com/en/articles/8114491-get-started-with-claude), [Claude Code plan details](https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-max-or-ultra-plan) (checked 2026-12-29). |
 | [writesonic.com](https://writesonic.com/chat) | `claude-sonnet-3.5`, `gpt-4o`, `claude-opus`, `claude-3-haiku`, `gpt-4o-mini` | Only available to 150+ Contries, `10,000 premium credits` per mon[...]
 | [character.ai](https://character.ai) | `char.ai`| Unlimited, But with wait times, slower response speeds, and the presence of pop-up ads |
 | [gemini.google.com](https://gemini.google.com) | `gemini-3-fast`, `gemini-3-thinking`, `gemini-3-nano-banana-standard`| `128,000 tokens`, `100 images` per day, `5 reports` per month (fast), `20[...]
@@ -193,7 +193,7 @@ The JSON report includes exact source line numbers, a README SHA-256, total matc
 | [replicate.com](https://replicate.com) | | |
 | [www.anthropic.com/api](https://www.anthropic.com/api) | | |
 | [platform.openai.com](https://platform.openai.com) | | |
-| [openrouter.ai](https://openrouter.ai/docs) | | |
+| [openrouter.ai](https://openrouter.ai/docs) | `:free` catalog variants (availability changes) | Free variants have a 20 requests/min and 50 requests/day allowance without buying credits; failed attempts count. Higher allowances require credit purchase. No-charge requests require all reachable endpoints to be free and no paid add-ons; paid fallbacks/add-ons can incur charges. Other $0 listings may require a funded account. [Official free models](https://openrouter.ai/collections/free-models/), [free-variant conditions](https://www.openrouter.ai/docs/guides/routing/model-variants/free) (checked 2026-12-29). |
 | [developers.cloudflare.com](https://developers.cloudflare.com/workers-ai) | | |
 | [fireworks.ai](https://fireworks.ai) | | |
 | [ibm.com](https://www.ibm.com/products/watsonx-ai) | | |

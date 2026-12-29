@@ -90,3 +90,51 @@ test('real checked-in directory and actual CLI: no provider selection, no destin
   assert.equal(bad.stdout,'');
   assert.match(bad.stderr,/No requests made/);
 });
+
+function sourcedListing(label, signup, category) {
+  const readme = readFileSync(join(__dirname,'..','README.md'),'utf8');
+  const result = findCatalog(readme,{signup,category,query:label});
+  const matches = result.rows.filter(row=>row.listingLabel===label);
+  assert.equal(matches.length,1);
+  const entry = matches[0];
+  assert.equal(entry.sourceStatus,'directory-row-only');
+  assert.match(entry.limitsText,/checked 2026-12-29/);
+  assert.doesNotMatch(JSON.stringify(result),/https?:\/\//);
+  assert.match(result.caveat,/unverified/);
+  const source = readme.split(/\r?\n/)[entry.sourceLine-1];
+  const links = require('../scripts/directory-links.cjs').extractDirectoryLinks(source);
+  return {entry,links};
+}
+
+test('ChatGPT guest listing distinguishes regional availability from unverified anonymous model and quota', () => {
+  const {entry,links} = sourcedListing('chatgpt.com','no-signup-listed','chat');
+  assert.match(entry.modelsText,/specific signed-out model not verified/);
+  assert.match(entry.limitsText,/Guest chat is offered in supported regions/);
+  assert.match(entry.limitsText,/Exact signed-out quota and model are not stated/);
+  assert.match(entry.limitsText,/do not assume signed-in Free allowances apply when signed out/);
+  assert.doesNotMatch(entry.modelsText + entry.limitsText,/GPT 3\.5|GPT.4 o|5-10 messages|unlimited/i);
+  assert.ok(links.includes('https://help.openai.com/en/articles/12677804-what-is-chatgpt-faq'));
+});
+
+test('Claude free chat listing identifies variable allowance, not API or coding entitlement', () => {
+  const {entry,links} = sourcedListing('claude.ai','signup-listed','chat');
+  assert.match(entry.modelsText,/specific free model IDs not verified/);
+  assert.match(entry.limitsText,/resets every five hours/);
+  assert.match(entry.limitsText,/messages depend on demand and additional restrictions may apply/);
+  assert.match(entry.limitsText,/does not establish free API or Claude Code access/);
+  assert.ok(links.includes('https://support.claude.com/en/articles/8114491-get-started-with-claude'));
+  assert.ok(links.includes('https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-max-or-ultra-plan'));
+});
+
+test('OpenRouter free API listing identifies unpaid limits and paid endpoint/add-on risks', () => {
+  const {entry,links} = sourcedListing('openrouter.ai','signup-listed','api');
+  assert.match(entry.modelsText,/:free/);
+  assert.match(entry.limitsText,/20 requests\/min and 50 requests\/day allowance without buying credits/);
+  assert.match(entry.limitsText,/failed attempts count/);
+  assert.match(entry.limitsText,/Higher allowances require credit purchase/);
+  assert.match(entry.limitsText,/all reachable endpoints to be free and no paid add-ons/);
+  assert.match(entry.limitsText,/paid fallbacks\/add-ons can incur charges/);
+  assert.match(entry.limitsText,/Other \$0 listings may require a funded account/);
+  assert.ok(links.includes('https://openrouter.ai/collections/free-models/'));
+  assert.ok(links.includes('https://www.openrouter.ai/docs/guides/routing/model-variants/free'));
+});
