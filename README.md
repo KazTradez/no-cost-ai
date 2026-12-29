@@ -70,6 +70,16 @@ Find entries in this checkout without visiting any listed service. With Node.js 
 
 The JSON report includes exact source line numbers, a README SHA-256, total matches before the result cap, and flags for incomplete rows. It reports only what this directory lists, not verified pricing, availability, account requirements, safety or permission to use a provider. External link destinations are intentionally omitted; inspect the source manually. This tool makes no network requests and must not be used to automatically route tasks or submit sensitive data.
 
+## Offline catalog change review
+
+Compare two existing local README snapshots before trusting a changed listing. With Node.js 22 or 24:
+
+- `node scripts/catalog-diff.cjs --before previous-README.md --after README.md --limit 50`
+
+The JSON report includes both snapshot SHA-256 digests, complete counts and evidence line numbers for additions, removals, changes and ambiguous duplicate labels. It flags changed model or limit text, row completeness, link destinations and other row edits without emitting the destinations or claims themselves. It pairs only exact labels in the same listed signup group and category; a moved or renamed entry is an addition and removal, not proof that it is the same provider. Line-only moves are not changes. Both snapshots must use this directory's supported Markdown format; invalid or oversized inputs are refused rather than partially compared.
+
+This is a local review aid, not a claim that a service is free, available, secure or authorized. Check the original evidence and current official terms yourself. No provider calls, history fetch, account access or routing are performed.
+
 ## No Signup Required
 
 ### Chat Interfaces

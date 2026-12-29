@@ -65,7 +65,8 @@ function visibleLine(line, state) {
   return out.join('');
 }
 
-function extractDirectoryLinks(markdown) {
+function extractDirectoryLinks(markdown, { preserveOccurrences = false } = {}) {
+  if (typeof preserveOccurrences !== "boolean") throw unsafeFormat();
   if (typeof markdown !== 'string' || Buffer.byteLength(markdown, 'utf8') > MAX_README_BYTES)
     throw new Error('README exceeds the directory input limit');
   const matches = [];
@@ -89,7 +90,7 @@ function extractDirectoryLinks(markdown) {
       matches.push(match[1]);
     }
   }
-  return [...new Set(matches)];
+  return preserveOccurrences ? matches : [...new Set(matches)];
 }
 
 module.exports = { extractDirectoryLinks };
