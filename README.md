@@ -16,7 +16,7 @@
 | Topic | Links |
 | --- | --- |
 | [💬 Chat](#chat-interfaces)| 21
-| [🎞️ Media](#media-generation)| 5
+| [🎞️ Media](#media-generation)| 4
 | [🗣️ Voice](#voice--music)| 3
 | [🔧 APIs](#developer-apis--platforms) | 4
 
@@ -98,7 +98,6 @@
 #### (Image‑/Video‑/Multimodal)
 | Link | Free Models | Limits |
 | --- | --- | --- |
-| [runwayml.com](https://runwayml.com/ ) |`Gen-4` a creative assistant built by Runway, helps generate images, videos, and stories. | Unlimited |
 | [pollinations.ai](https://pollinations.ai/) |`openai`, `sur`, `sur-mistral`, `claude`, `mistral`, `mistral-large`, `command-r`, `unity`, `rtist`, `searchgpt`| Unlimited|
 | [Vheer.com](https://vheer.com/) | `vheer's propritary ai` | Unlimited, No Watermark|
 | [perchance.org/wtr90dexsn](https://perchance.org/wtr90dexsn) |Uses `pollinations` api | `Unlimited` only image gen, No Watermark |
@@ -149,6 +148,7 @@
 #### (Image‑/Video‑/Multimodal)
 | Link | Free Models | Limits |
 | --- | --- | --- |
+| [runwayml.com](https://runwayml.com/ ) | Limited image/video generation tools; available models change | Eligible free accounts receive 125 credits once, with no renewal; free videos have a watermark. More credits require a paid plan. [Official free-plan details](https://help.runwayml.com/hc/en-us/articles/50404627334547-Free-plan-details), [credit eligibility](https://help.runwayml.com/hc/en-us/articles/40521953538451-Where-are-my-Free-Credits) (checked 2026-12-29). |
 | [bing.com](https://www.bing.com/images/create) | `dall-e-3`, `mai-image-1`, `gpt-4o`| Unlimited |
 | [designer.microsoft.com](https://designer.microsoft.com) | `dall-e-3`| `15-16 montlhy credits`, For Non-Comercial/Personal Use Only|
 | [leonardo.ai](https://leonardo.ai) | `leonardo-pheonix`, `leonardo-vision-xl`, `leonardo-diffusion-xl`, `leonardo-lighting-xl`, `leonardo-kino-xl`, `leonardo-anime-xl`, `lucid-origin`, `lucid-r[...]

@@ -60,3 +60,30 @@ test('tracked README is in the supported link syntax', () => {
   assert.ok(listed.length > 0);
   assert.equal(listed.length, new Set(listed).size);
 });
+
+test('Runway free-plan listing is account-based, bounded, and cites reviewed official terms', () => {
+  const content = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const sections = content.split(/^## Signup Required$/m);
+  assert.equal(sections.length, 2);
+  const media = section => {
+    const parts = section.split(/^### Media Generation$/m);
+    assert.equal(parts.length, 2);
+    return parts[1].split(/^### /m)[0].split(/\r?\n/).filter(line => /^\| \[/.test(line));
+  };
+  const guestRows = media(sections[0]);
+  const signupRows = media(sections[1]);
+  assert.equal(guestRows.filter(line => /\[runwayml\.com\]/i.test(line)).length, 0);
+  const runwayRows = signupRows.filter(line => /\[runwayml\.com\]/i.test(line));
+  assert.equal(runwayRows.length, 1);
+  const runway = runwayRows[0];
+  assert.match(runway, /Eligible free accounts receive 125 credits once, with no renewal/);
+  assert.match(runway, /free videos have a watermark/);
+  assert.match(runway, /More credits require a paid plan/);
+  assert.doesNotMatch(runway, /unlimited/i);
+  const sources = links(runway);
+  assert.ok(sources.includes('https://help.runwayml.com/hc/en-us/articles/50404627334547-Free-plan-details'));
+  assert.ok(sources.includes('https://help.runwayml.com/hc/en-us/articles/40521953538451-Where-are-my-Free-Credits'));
+  assert.match(runway, /checked 2026-12-29/);
+  assert.equal(guestRows.length, Number(content.match(/\| \[🎞️ Media\]\(#media-generation\)\s*\| (\d+)/)[1]));
+  assert.equal(signupRows.length, Number(content.match(/\| \[🎞️ Media\]\(#media-generation-1\)\s*\| (\d+)/)[1]));
+});
