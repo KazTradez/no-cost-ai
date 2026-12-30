@@ -3,12 +3,11 @@
 // Compare two caller-selected local catalog snapshots. This is a review aid,
 // never a source of routing decisions, free entitlement or live provider facts.
 const { createHash } = require('node:crypto');
-const { constants, closeSync, fstatSync, lstatSync, openSync, readSync } = require('node:fs');
-const { parseArgs, TextDecoder } = require('node:util');
+const { parseArgs } = require('node:util');
 const { catalogRows } = require('./catalog-find.cjs');
 const { extractDirectoryLinks } = require('./directory-links.cjs');
 
-const MAX_SNAPSHOT_BYTES = 1024 * 1024;
+const { readLocalSnapshot } = require('./local-snapshot.cjs');
 const caveat = 'Directory snapshot changes only; listed claims, availability, account requirements, pricing, safety and entitlement are unverified. Exact row labels/groups do not establish provider identity. Do not auto-select models or send data based on this report. Link destinations are not emitted and no requests are made.';
 const sha256 = text => createHash('sha256').update(text, 'utf8').digest('hex');
 
@@ -89,40 +88,6 @@ function diffCatalog(beforeText, afterText, { limit = 50 } = {}) {
     truncated: changes.length > limit,
     changes: changes.slice(0, limit),
   };
-}
-
-function sameSnapshotIdentity(left, right) {
-  return left.dev === right.dev && left.ino === right.ino && left.size === right.size &&
-    left.mtimeNs === right.mtimeNs && left.ctimeNs === right.ctimeNs;
-}
-
-function readLocalSnapshot(path) {
-  // Explicit regular local files only. No directory reads, URL handling,
-  // implicit history fetch, final-component symlink reads or unbounded input.
-  if (typeof path !== 'string' || !path || path.length > 4096 || path.includes('\0') ||
-      /^[a-z][a-z\d+.-]*:\/\//i.test(path))
-    throw new Error('Invalid local snapshot path');
-  const expected = lstatSync(path, { bigint: true });
-  if (!expected.isFile() || expected.isSymbolicLink() || expected.size > BigInt(MAX_SNAPSHOT_BYTES))
-    throw new Error('Invalid snapshot file');
-  const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
-  try {
-    const opened = fstatSync(fd, { bigint: true });
-    if (!opened.isFile() || !sameSnapshotIdentity(expected, opened)) throw new Error('Snapshot changed before reading');
-    const buffer = Buffer.alloc(MAX_SNAPSHOT_BYTES + 1);
-    let size = 0;
-    while (size < buffer.length) {
-      const n = readSync(fd, buffer, size, buffer.length - size, null);
-      if (!n) break;
-      size += n;
-    }
-    const after = fstatSync(fd, { bigint: true });
-    if (size > MAX_SNAPSHOT_BYTES || BigInt(size) !== opened.size || !sameSnapshotIdentity(opened, after))
-      throw new Error('Snapshot changed during reading or exceeded input limit');
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer.subarray(0, size));
-  } finally {
-    closeSync(fd);
-  }
 }
 
 function main(argv) {
