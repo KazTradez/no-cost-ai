@@ -2,8 +2,8 @@
 
 // Local discovery only: README listings are not provider attestations or
 // permission to use an endpoint. No network, credentials or dependency install.
-const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
+const { readLocalSnapshot } = require('./local-snapshot.cjs');
 const { parseArgs } = require('node:util');
 const { createHash } = require('node:crypto');
 const { extractDirectoryLinks } = require('./directory-links.cjs');
@@ -151,7 +151,7 @@ function main(argv) {
     return;
   }
   if (values.limit !== undefined && !/^[1-9][0-9]{0,2}$/.test(values.limit)) throw new Error('Invalid limit');
-  const markdown = readFileSync(join(__dirname, '..', 'README.md'), 'utf8');
+  const markdown = readLocalSnapshot(join(__dirname, '..', 'README.md'), { singleLink: true });
   console.log(JSON.stringify(findCatalog(markdown, { ...values, limit: values.limit === undefined ? 25 : Number(values.limit) }), null, 2));
 }
 
