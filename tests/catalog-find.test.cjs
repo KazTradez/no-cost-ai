@@ -233,3 +233,30 @@ test('Together and Hugging Face distinguish zero rates or downloadable models fr
   assert.match(hf.limitsText,/requires credit purchase or a paid subscription/);
   assert.match(hf.limitsText,/local execution has hardware and electricity costs/);
 });
+
+test('Gemini web distinguishes anonymous features from personal-account compute allowance',()=>{
+  const guest=sourcedListing('gemini.google.com','no-signup-listed','chat','2026-12-31');
+  const account=sourcedListing('gemini.google.com','signup-listed','chat','2026-12-31');
+  assert.match(guest.entry.limitsText,/location and device/);
+  assert.match(guest.entry.limitsText,/signed-out model and quota not verified/);
+  assert.match(account.entry.limitsText,/five-hour refreshes until the weekly limit/);
+  assert.match(account.entry.limitsText,/not an API quota/);
+  assert.ok(account.links.includes('https://support.google.com/gemini/answer/16275805?hl=en-GB'));
+});
+
+test('Mistral Vibe uses documented account allowance, not an assumed free API or guest quota',()=>{
+  const {entry,links}=sourcedListing('chat.mistral.ai','signup-listed','chat','2026-12-31');
+  assert.match(entry.modelsText,/Vibe.*formerly Le Chat/);
+  assert.match(entry.limitsText,/guest access and anonymous quota unverified/);
+  assert.match(entry.limitsText,/API usage is separately billed/);
+  assert.ok(links.includes('https://docs.mistral.ai/admin/billing-usage'));
+  assert.equal(findCatalog(readFileSync(join(__dirname,'..','README.md'),'utf8'),{signup:'no-signup-listed',query:'chat.mistral.ai'}).matchedRows,0);
+});
+
+test('Perplexity distinguishes free account search from paid API and unverified guest allowances',()=>{
+  const {entry,links}=sourcedListing('perplexity.ai','signup-listed','chat','2026-12-31');
+  assert.match(entry.limitsText,/3 Pro Searches per day/);
+  assert.match(entry.limitsText,/guest quota unverified/);
+  assert.match(entry.limitsText,/API is separately pay-as-you-go/);
+  assert.ok(links.includes('https://www.perplexity.ai/help-center/en/articles/11187416-which-perplexity-subscription-plan-is-right-for-you'));
+});

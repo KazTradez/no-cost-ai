@@ -15,7 +15,7 @@
 ![No Sign Up Required](https://img.shields.io/badge/No--Signup--Required-darkgreen)
 | Topic | Links |
 | --- | --- |
-| [💬 Chat](#chat-interfaces)| 21
+| [💬 Chat](#chat-interfaces)| 19
 | [🎞️ Media](#media-generation)| 4
 | [🗣️ Voice](#voice--music)| 3
 | [🔧 APIs](#developer-apis--platforms) | 4
@@ -32,7 +32,7 @@
 
 | Topic | Links |
 | --- | --- |
-| [💬 Chat](#chat-interfaces-1) | 13
+| [💬 Chat](#chat-interfaces-1) | 15
 | [🎞️ Media](#media-generation-1) | 12
 | [🗣️ Voice](#voice--music-1) | 4
 | [🖥️ IDEs](#ai-ides-1) | 2
@@ -94,8 +94,6 @@ This is a local review aid, not a claim that a service is free, available, secur
 | [t3.chat](https://t3.chat/) | `Multiple models` | `Unlimited/Unknown` |
 | [sharedchat.cn](https://sharedchat.cn)|`gpt-4o`, `o3`, `o3-pro`, `o4-mini`, `o4-mini-high`|`Unlimited` but may be hard to get a responce as many others use it aswell but it really does work|
 | [chatgpt.com](https://chatgpt.com) | ChatGPT web (specific signed-out model not verified) | Guest chat is offered in supported regions. Exact signed-out quota and model are not stated in the official FAQ; limits vary by plan/model, so do not assume signed-in Free allowances apply when signed out. [Official FAQ](https://help.openai.com/en/articles/12677804-what-is-chatgpt-faq) (checked 2026-12-29). |
-| [chat.mistral.ai](https://chat.mistral.ai) |`Le Chat`| `10 Messages` Resets Every 24h |
-| [perplexity.ai](https://perplexity.ai) |`GPT 3.5`, `GPT-4.1`, `Claude 4.0 Sonnet`|<kbd>• 3 Pro searches per day/unlimited basic quick searches. <br><br>• Up to 5 follow-up questions every 4 [...]
 | [grok.com](https://grok.com/chat) |`Grok 3` | `3 messages` every 2 h|
 | [flowgpt.com](https://flowgpt.com/) | `Many community made gpts free to use`|Should be Unlimited|
 | [pi.ai](https://pi.ai) |`Large Language Model called Inflection-2.5` | Unlimited |
@@ -108,7 +106,7 @@ This is a local review aid, not a claim that a service is free, available, secur
 | [free.netfly.top](https://free.netfly.top/) | `GPT-40-mini` |Unlimited|
 | [chat.ai365vip.com](https://chat.ai365vip.com/en) |`GPT-4o` |Unlimited|
 | [kimi.com](https://kimi.com) |`K2`, `K1.5` | some usage more if you signup or host the model urself its opensource|
-| [gemini.google.com](https://gemini.google.com) | `gemini-2.5-fast` | `32,000 tokens`, `5-10 prompts` per day, No Image-File-Audio-Generation |
+| [gemini.google.com](https://gemini.google.com) | Gemini web text interactions; signed-out model not verified | Some features are accessible without signing in, depending on location and device. Exact signed-out model and quota not verified; more features and saved history require an account. [Official web help](https://support.google.com/gemini/answer/13275745?hl=en-GB) (checked 2026-12-31). |
 | [copilot.microsoft.com](https://copilot.microsoft.com) | `gpt-5` | Unlimited, `1` image per day|
 | [theoldllm.vercel.app](https://theoldllm.vercel.app/) | Unknown | Unknown |
 
@@ -151,6 +149,8 @@ This is a local review aid, not a claim that a service is free, available, secur
 ### Chat Interfaces
 | Link | Free Models | Limits |
 | --- | --- | --- |
+| [chat.mistral.ai](https://chat.mistral.ai) | Vibe (formerly Le Chat), including limited chat and coding capabilities | The documented Free account plan has limited included usage; guest access and anonymous quota unverified. API usage is separately billed in Free mode; a plan-backed CLI session is not a generic API allowance. [Vibe help](https://docs.mistral.ai/vibe), [pricing](https://mistral.ai/pricing/), [billing and usage](https://docs.mistral.ai/admin/billing-usage) (checked 2026-12-31). |
+| [perplexity.ai](https://perplexity.ai) | Free Standard account searches with automatic model selection | The current account plan lists 3 Pro Searches per day, 1 Research query per month and effectively unlimited basic searches; advanced model choice and image generation are not included. Signed-out access and guest quota unverified. API is separately pay-as-you-go with no complimentary API credits. [Official plan comparison](https://www.perplexity.ai/help-center/en/articles/11187416-which-perplexity-subscription-plan-is-right-for-you) (checked 2026-12-31). |
 | [meta.ai](https://www.meta.ai) | `Llama 4` |`Unlimited/Unkown`|
 | [groq.com](https://groq.com) | Groq service; free web-chat access not verified | Do not assume API quotas also apply to web chat. The separate developer API listing below describes its documented model-dependent limits. |
 | [yupp.ai](https://yupp.ai/) | Too many to list.. | Unlimited, as long as Credits are maintained, earned through feedback on AI Usage `(randomized variable response earnings)`|
@@ -161,7 +161,7 @@ This is a local review aid, not a claim that a service is free, available, secur
 | [claude.ai](https://claude.ai) | Claude free web chat (specific free model IDs not verified) | The free account session allowance resets every five hours; messages depend on demand and additional restrictions may apply. This web chat listing does not establish free API or Claude Code access. [Official free-plan FAQ](https://support.claude.com/en/articles/8114491-get-started-with-claude), [Claude Code plan details](https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-max-or-ultra-plan) (checked 2026-12-29). |
 | [writesonic.com](https://writesonic.com/chat) | `claude-sonnet-3.5`, `gpt-4o`, `claude-opus`, `claude-3-haiku`, `gpt-4o-mini` | Only available to 150+ Contries, `10,000 premium credits` per mon[...]
 | [character.ai](https://character.ai) | `char.ai`| Unlimited, But with wait times, slower response speeds, and the presence of pop-up ads |
-| [gemini.google.com](https://gemini.google.com) | `gemini-3-fast`, `gemini-3-thinking`, `gemini-3-nano-banana-standard`| `128,000 tokens`, `100 images` per day, `5 reports` per month (fast), `20[...]
+| [gemini.google.com](https://gemini.google.com) | Gemini Apps with a personal Google account and no paid AI plan | Compute-based allowance depends on prompts, models, features and conversation length; five-hour refreshes until the weekly limit. Some compute-intensive functions may be unavailable in high demand. Check account usage settings; this is not an API quota. [Official usage limits](https://support.google.com/gemini/answer/16275805?hl=en-GB) (checked 2026-12-31). |
 | [copilot.microsoft.com](https://copilot.microsoft.com) | `gpt-5.1` | Unlimited, 1 image per day, with Deep Research enabled and `10+ Group Chats`|
 | [chat.deepseek.com](https://chat.deepseek.com) | `deepseek-v3.2`, `deepseek-r1`, `deepseek-coder-v2` | `20k-30k tokens`, Politically Biased |
 
