@@ -149,7 +149,7 @@ This is a local review aid, not a claim that a service is free, available, secur
 | Link | Free Models | Limits |
 | --- | --- | --- |
 | [meta.ai](https://www.meta.ai) | `Llama 4` |`Unlimited/Unkown`|
-| [groq.com](https://groq.com) |`15+`| `30 requests` / min, `40 000 tokens` / min|
+| [groq.com](https://groq.com) | Groq service; free web-chat access not verified | Do not assume API quotas also apply to web chat. The separate developer API listing below describes its documented model-dependent limits. |
 | [yupp.ai](https://yupp.ai/) | Too many to list.. | Unlimited, as long as Credits are maintained, earned through feedback on AI Usage `(randomized variable response earnings)`|
 | [lobechat.com](https://lobechat.com/) |`gemini-2.5-pro`, `gemini-2.5-flash`, `gemini-2.0-flash-exp-image-generation`, `deepseek-chat`, `deepseek-reasoner`, `kimi-k2-0711-preview`, `gpt-4.1-nano[...]
 | [poe.com](https://poe.com) |`Too many to list..`|`3,000 tokens` resets every 24h|
@@ -196,15 +196,15 @@ This is a local review aid, not a claim that a service is free, available, secur
 ### Developer APIs & Platforms
 | Link | Free Models | Limits |
 | --- | --- | --- |
-| [console.groq.com](https://console.groq.com/playground) | | |
-| [ai.google.dev](https://ai.google.dev) | | |
+| [console.groq.com](https://console.groq.com/playground) | Selected free-plan text, speech and other models | Model-specific request, token and audio quotas apply; check the organisation's actual limits. Public model table quotas are not a universal allowance. The Developer plan is billed for usage. [Official rate limits](https://console.groq.com/docs/rate-limits), [billing FAQ](https://console.groq.com/docs/billing-faqs) (checked 2026-12-31). |
+| [ai.google.dev](https://ai.google.dev) | Eligible Gemini API models on the Free tier | Limited model-dependent project quotas; requests/day reset at midnight Pacific. Free usage may be unavailable for some models or projects. Google generally uses unpaid-service content to improve products, with different data terms for the UK, EEA and Switzerland. Paid Services are required when offering API clients to users in those regions. Do not submit confidential data or assume a public app can use the free tier. [Pricing](https://aistudio.google.com/docs/pricing), [rate limits](https://aistudio.google.com/docs/rate-limits), [terms](https://aistudio.google.com/docs/terms) (checked 2026-12-31). |
 | [platform.deepseek.com](https://platform.deepseek.com) | | |
 | [www.together.ai](https://www.together.ai) | | |
 | [replicate.com](https://replicate.com) | | |
 | [www.anthropic.com/api](https://www.anthropic.com/api) | | |
-| [platform.openai.com](https://platform.openai.com) | | |
+| [platform.openai.com](https://platform.openai.com) | No general free API allowance verified | ChatGPT subscriptions and API billing are separate. Qualifying Pro and Business subscriptions may grant promotional API credits; Plus is excluded from this offer. Check eligibility, limits and remaining credit rather than inferring access from a ChatGPT plan. Token, tool and storage charges may apply. [API billing](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform), [credit eligibility](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions) (checked 2026-12-31). |
 | [openrouter.ai](https://openrouter.ai/docs) | `:free` catalog variants (availability changes) | Free variants have a 20 requests/min and 50 requests/day allowance without buying credits; failed attempts count. Higher allowances require credit purchase. No-charge requests require all reachable endpoints to be free and no paid add-ons; paid fallbacks/add-ons can incur charges. Other $0 listings may require a funded account. [Official free models](https://openrouter.ai/collections/free-models/), [free-variant conditions](https://www.openrouter.ai/docs/guides/routing/model-variants/free) (checked 2026-12-29). |
-| [developers.cloudflare.com](https://developers.cloudflare.com/workers-ai) | | |
+| [developers.cloudflare.com](https://developers.cloudflare.com/workers-ai) | Selected Workers AI hosted models | Workers Free includes 10,000 Neurons/day, reset at 00:00 UTC; Neurons are compute units, not requests or tokens. Further operations fail after the free limit. Some models require paid billing even within the allocation. Workers Paid charges for overage; prepaid AI Gateway credits are also paid. [Official pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) (checked 2026-12-31). |
 | [fireworks.ai](https://fireworks.ai) | | |
 | [ibm.com](https://www.ibm.com/products/watsonx-ai) | | |
 | [huggingface.co](https://huggingface.co/models) | | |

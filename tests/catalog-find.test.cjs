@@ -91,14 +91,14 @@ test('real checked-in directory and actual CLI: no provider selection, no destin
   assert.match(bad.stderr,/No requests made/);
 });
 
-function sourcedListing(label, signup, category) {
+function sourcedListing(label, signup, category, checked = '2026-12-29') {
   const readme = readFileSync(join(__dirname,'..','README.md'),'utf8');
   const result = findCatalog(readme,{signup,category,query:label});
   const matches = result.rows.filter(row=>row.listingLabel===label);
   assert.equal(matches.length,1);
   const entry = matches[0];
   assert.equal(entry.sourceStatus,'directory-row-only');
-  assert.match(entry.limitsText,/checked 2026-12-29/);
+  assert.ok(entry.limitsText.includes(`checked ${checked}`));
   assert.doesNotMatch(JSON.stringify(result),/https?:\/\//);
   assert.match(result.caveat,/unverified/);
   const source = readme.split(/\r?\n/)[entry.sourceLine-1];
@@ -137,4 +137,42 @@ test('OpenRouter free API listing identifies unpaid limits and paid endpoint/add
   assert.match(entry.limitsText,/Other \$0 listings may require a funded account/);
   assert.ok(links.includes('https://openrouter.ai/collections/free-models/'));
   assert.ok(links.includes('https://www.openrouter.ai/docs/guides/routing/model-variants/free'));
+});
+
+test('Groq listing distinguishes actual API model quotas from unverified web chat', () => {
+  const {entry,links} = sourcedListing('console.groq.com','signup-listed','api','2026-12-31');
+  assert.match(entry.limitsText,/Model-specific request, token and audio quotas/);
+  assert.match(entry.limitsText,/Developer plan is billed/);
+  assert.ok(links.includes('https://console.groq.com/docs/rate-limits'));
+  const rows = findCatalog(readFileSync(join(__dirname,'..','README.md'),'utf8'),{signup:'signup-listed',category:'chat',query:'groq.com'}).rows;
+  assert.equal(rows.length,1);
+  assert.match(rows[0].modelsText,/free web-chat access not verified/);
+  assert.doesNotMatch(rows[0].limitsText,/30 requests|40 000 tokens/);
+});
+
+test('Gemini API listing distinguishes regional terms, privacy and variable model/project limits', () => {
+  const {entry,links} = sourcedListing('ai.google.dev','signup-listed','api','2026-12-31');
+  assert.match(entry.limitsText,/model-dependent project quotas/);
+  assert.match(entry.limitsText,/midnight Pacific/);
+  assert.match(entry.limitsText,/different data terms for the UK, EEA and Switzerland/);
+  assert.match(entry.limitsText,/Paid Services are required when offering API clients/);
+  assert.ok(links.includes('https://aistudio.google.com/docs/terms'));
+});
+
+test('OpenAI API listing never conflates ChatGPT subscription and API allowance', () => {
+  const {entry,links} = sourcedListing('platform.openai.com','signup-listed','api','2026-12-31');
+  assert.match(entry.modelsText,/No general free API allowance verified/);
+  assert.match(entry.limitsText,/API billing are separate/);
+  assert.match(entry.limitsText,/Qualifying Pro and Business subscriptions may grant promotional API credits/);
+  assert.match(entry.limitsText,/Plus is excluded from this offer/);
+  assert.ok(links.includes('https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform'));
+});
+
+test('Workers AI listing distinguishes free compute allowance from paid-only access and overage', () => {
+  const {entry,links} = sourcedListing('developers.cloudflare.com','signup-listed','api','2026-12-31');
+  assert.match(entry.limitsText,/10,000 Neurons\/day/);
+  assert.match(entry.limitsText,/compute units, not requests or tokens/);
+  assert.match(entry.limitsText,/Some models require paid billing/);
+  assert.match(entry.limitsText,/Workers Paid charges for overage/);
+  assert.ok(links.includes('https://developers.cloudflare.com/workers-ai/platform/pricing/'));
 });
