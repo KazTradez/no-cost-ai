@@ -50,6 +50,20 @@ function sourceText(cell) {
   return display;
 }
 
+// A dated note is a directory author's claim, never provider attestation.
+function validDate(value) {
+  if (typeof value !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) return false;
+  const parsed = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function checkedDate(limit, incomplete) {
+  if (!limit || incomplete || !extractDirectoryLinks(limit).length) return null;
+  const notes = limit.match(/\(checked [^)]*\)/g) || [];
+  const match = /\(checked ([0-9]{4}-[0-9]{2}-[0-9]{2})\)\.?$/.exec(limit);
+  return notes.length === 1 && match && validDate(match[1]) ? match[1] : null;
+}
+
 function catalogRows(markdown) {
   extractDirectoryLinks(markdown); // preserve the existing global fail-closed link format gate
   const normalized = markdown.replace(/\r\n/g, '\n');
@@ -111,22 +125,25 @@ function catalogRows(markdown) {
       sourceLine: i + 1, signupAsListed: signup, category,
       listingLabel: sourceText(cells[0]), modelsText: sourceText(model), limitsText: sourceText(limit),
       sourceStatus: incomplete ? 'incomplete-directory-row' : 'directory-row-only',
+      sourceCheckedDate: checkedDate(limit, incomplete),
     });
   }
   if (groupsSeen.size !== signupGroups.size) throw new Error('Directory signup groups missing');
   return result;
 }
 
-function findCatalog(markdown, { signup = 'all', category = 'all', query = '', limit = 25 } = {}) {
+function findCatalog(markdown, { signup = 'all', category = 'all', query = '', limit = 25, checkedSince } = {}) {
   if (!['all', ...signupGroups.values()].includes(signup) ||
       !['all', ...categories.values()].includes(category) ||
       typeof query !== 'string' || [...query].length > 100 ||
-      !Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Invalid catalog filter');
+      !Number.isInteger(limit) || limit < 1 || limit > 100 ||
+      (checkedSince !== undefined && !validDate(checkedSince))) throw new Error('Invalid catalog filter');
   const needle = query.trim().toLowerCase();
   const rows = catalogRows(markdown);
   const matches = rows.filter(row =>
     (signup === 'all' || row.signupAsListed === signup) &&
     (category === 'all' || row.category === category) &&
+    (checkedSince === undefined || (row.sourceCheckedDate !== null && row.sourceCheckedDate >= checkedSince)) &&
     (!needle || [row.listingLabel, row.modelsText, row.limitsText]
       .some(value => value && value.toLowerCase().includes(needle))));
   return {
@@ -134,6 +151,8 @@ function findCatalog(markdown, { signup = 'all', category = 'all', query = '', l
     sourceDigestSha256: createHash('sha256').update(markdown, 'utf8').digest('hex'),
     directoryRows: rows.length, matchedRows: matches.length,
     incompleteMatches: matches.filter(row => row.sourceStatus === 'incomplete-directory-row').length,
+    checkedSince: checkedSince ?? null,
+    datedMatches: matches.filter(row => row.sourceCheckedDate !== null).length,
     truncated: matches.length > limit, rows: matches.slice(0, limit),
   };
 }
@@ -143,16 +162,16 @@ function main(argv) {
     args: argv, strict: true, tokens: false, allowPositionals: false,
     options: {
       signup: { type: 'string' }, category: { type: 'string' },
-      query: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' },
+      query: { type: 'string' }, limit: { type: 'string' }, 'checked-since': { type: 'string' }, help: { type: 'boolean' },
     },
   });
   if (values.help) {
-    console.log('Usage: node scripts/catalog-find.cjs [--signup all|no-signup-listed|signup-listed] [--category all|chat|media|voice|ide|api] [--query text] [--limit 1..100]');
+    console.log('Usage: node scripts/catalog-find.cjs [--signup all|no-signup-listed|signup-listed] [--category all|chat|media|voice|ide|api] [--query text] [--checked-since YYYY-MM-DD] [--limit 1..100]');
     return;
   }
   if (values.limit !== undefined && !/^[1-9][0-9]{0,2}$/.test(values.limit)) throw new Error('Invalid limit');
   const markdown = readLocalSnapshot(join(__dirname, '..', 'README.md'), { singleLink: true });
-  console.log(JSON.stringify(findCatalog(markdown, { ...values, limit: values.limit === undefined ? 25 : Number(values.limit) }), null, 2));
+  console.log(JSON.stringify(findCatalog(markdown, { ...values, checkedSince: values['checked-since'], limit: values.limit === undefined ? 25 : Number(values.limit) }), null, 2));
 }
 
 if (require.main === module) {

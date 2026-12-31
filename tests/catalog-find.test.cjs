@@ -176,3 +176,60 @@ test('Workers AI listing distinguishes free compute allowance from paid-only acc
   assert.match(entry.limitsText,/Workers Paid charges for overage/);
   assert.ok(links.includes('https://developers.cloudflare.com/workers-ai/platform/pricing/'));
 });
+
+test('dated source filter is optional, complete, exact and evidence-only',()=>{
+  const marker = (date) => '10 requests [terms](https://example.test/terms) (checked '+date+').';
+  let raw = fixture.replace('10 requests', marker('2026-12-31'))
+    .replace('Some credits', marker('2026-12-29'))
+    .replace('Short \\| clips', marker('2026-02-29'));
+  const report = findCatalog(raw, {checkedSince:'2026-12-30'});
+  assert.equal(report.matchedRows,1);
+  assert.equal(report.datedMatches,1);
+  assert.equal(report.checkedSince,'2026-12-30');
+  assert.equal(report.rows[0].sourceCheckedDate,'2026-12-31');
+  assert.equal(report.rows[0].signupAsListed,'no-signup-listed');
+  assert.match(report.caveat,/unverified/);
+  assert.doesNotMatch(JSON.stringify(report),/https?:\/\//);
+  const all=findCatalog(raw,{limit:1});
+  assert.equal(all.matchedRows,5);
+  assert.equal(all.datedMatches,2);
+  assert.equal(all.rows.length,1);
+  assert.equal(all.checkedSince,null);
+  assert.equal(findCatalog(raw,{checkedSince:'2027-01-01'}).matchedRows,0);
+  for (const bad of ['2026-02-29','2026-04-31','2026-1-01','2026-12-31\n',null]) {
+    assert.throws(()=>findCatalog(raw,{checkedSince:bad}),/Invalid catalog filter/);
+  }
+  for (const limits of [
+    '10 requests (checked 2026-12-31).',
+    '[terms](https://example.test/terms) (checked 2026-12-31) (checked 2026-12-30).',
+    '[terms](https://example.test/terms) (checked 2026-12-31) trailing data',
+    '[terms](https://example.test/terms) [...] (checked 2026-12-31).'
+  ]) {
+    raw=fixture.replace('10 requests', limits);
+    assert.equal(findCatalog(raw,{checkedSince:'2026-12-01'}).matchedRows,0);
+    assert.equal(findCatalog(raw).rows[0].sourceCheckedDate,null);
+  }
+});
+
+test('dated CLI filters current directory without claiming free access',()=>{
+  const readme=readFileSync(join(__dirname,'..','README.md'),'utf8');
+  const options={category:'api',checkedSince:'2026-12-31'};
+  const expected=findCatalog(readme, options);
+  assert.ok(expected.rows.some(row=>row.listingLabel==='www.together.ai'));
+  assert.ok(expected.rows.every(row=>row.sourceCheckedDate==='2026-12-31'));
+  const got=spawnSync(process.execPath,[join(__dirname,'..','scripts','catalog-find.cjs'),'--category','api','--checked-since','2026-12-31'],{encoding:'utf8',timeout:5000});
+  assert.equal(got.status,0,got.stderr);
+  assert.deepEqual(JSON.parse(got.stdout),expected);
+});
+
+test('Together and Hugging Face distinguish zero rates or downloadable models from funded hosted access',()=>{
+  const {entry: together}=sourcedListing('www.together.ai','signup-listed','api','2026-12-31');
+  assert.match(together.modelsText,/Prism-ML\/Ternary-Bonsai-27B/);
+  assert.match(together.limitsText,/purchase at least \$15/);
+  assert.match(together.limitsText,/no signup credits/);
+  assert.match(together.limitsText,/auto-recharge is not a spending cap/);
+  const {entry: hf}=sourcedListing('huggingface.co','signup-listed','api','2026-12-31');
+  assert.match(hf.limitsText,/Free accounts now have no included monthly Inference Providers credits/);
+  assert.match(hf.limitsText,/requires credit purchase or a paid subscription/);
+  assert.match(hf.limitsText,/local execution has hardware and electricity costs/);
+});
