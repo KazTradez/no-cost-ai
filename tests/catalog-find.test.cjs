@@ -216,7 +216,7 @@ test('dated CLI filters current directory without claiming free access',()=>{
   const options={category:'api',checkedSince:'2026-12-31'};
   const expected=findCatalog(readme, options);
   assert.ok(expected.rows.some(row=>row.listingLabel==='www.together.ai'));
-  assert.ok(expected.rows.every(row=>row.sourceCheckedDate==='2026-12-31'));
+  assert.ok(expected.rows.every(row=>row.sourceCheckedDate>='2026-12-31'));
   const got=spawnSync(process.execPath,[join(__dirname,'..','scripts','catalog-find.cjs'),'--category','api','--checked-since','2026-12-31'],{encoding:'utf8',timeout:5000});
   assert.equal(got.status,0,got.stderr);
   assert.deepEqual(JSON.parse(got.stdout),expected);
@@ -282,4 +282,40 @@ test('Kiro Free has a shared work allowance, not paid trial credits or a third-p
   assert.match(entry.limitsText,/not permitted/);
   assert.ok(links.includes('https://kiro.dev/pricing/'));
   assert.ok(links.includes('https://kiro.dev/docs/billing/add-on-credits/'));
+});
+
+test('maintenance queue includes missing or older source evidence, not the boundary date',()=>{
+  const listed = date => 'A limit [source](https://example.test/terms) (checked '+date+').';
+  const raw = fixture.replace('10 requests',listed('2026-12-30'))
+    .replace('Some credits',listed('2026-12-31'));
+  const queue = findCatalog(raw,{reviewBefore:'2026-12-31',limit:1});
+  assert.equal(queue.reviewBefore,'2026-12-31');
+  assert.equal(queue.matchedRows,4); assert.equal(queue.datedMatches,1);
+  assert.equal(queue.incompleteMatches,2); assert.equal(queue.rows.length,1);
+  assert.equal(queue.rows[0].sourceCheckedDate,'2026-12-30');
+  assert.ok(queue.truncated);
+  assert.throws(()=>findCatalog(raw,{reviewBefore:'2026-02-30'}),/Invalid catalog filter/);
+  assert.throws(()=>findCatalog(raw,{reviewBefore:'2026-12-31',checkedSince:'2026-01-01'}),/Invalid catalog filter/);
+  assert.ok(!Object.hasOwn(findCatalog(raw),'reviewBefore'));
+});
+test('CLI outputs the local review backlog and refuses conflicting date filters',()=>{
+  const script=join(__dirname,'..','scripts','catalog-find.cjs');
+  const args=['--category','api','--review-before','2026-12-31'];
+  const got=spawnSync(process.execPath,[script,...args],{encoding:'utf8',timeout:5000});
+  assert.equal(got.status,0,got.stderr);
+  const report=JSON.parse(got.stdout);
+  assert.ok(report.rows.length>0); assert.ok(report.rows.every(row=>row.sourceCheckedDate===null || row.sourceCheckedDate<'2026-12-31'));
+  assert.doesNotMatch(got.stdout,/https?:\/\//);
+  const bad=spawnSync(process.execPath,[script,...args,'--checked-since','2026-01-01'],{encoding:'utf8',timeout:5000});
+  assert.equal(bad.status,1); assert.equal(bad.stdout,'');
+});
+test('Fireworks training and limited pass coverage are not a general free inference entitlement',()=>{
+  const {entry,links}=sourcedListing('fireworks.ai','signup-listed','api','2027-01-01');
+  assert.match(entry.modelsText,/GLM 5\.3 Flash.*Inkling 2 Small/);
+  assert.match(entry.limitsText,/one active run per model per account/);
+  assert.match(entry.limitsText,/prepaid credits/);
+  assert.match(entry.limitsText,/closed to new subscriptions/);
+  assert.match(entry.limitsText,/Nexus CLI.*Codex.*ChatGPT desktop.*do not fall back/i);
+  assert.ok(links.includes('https://fireworks.ai/pricing'));
+  assert.ok(links.includes('https://docs.fireworks.ai/firepass'));
 });

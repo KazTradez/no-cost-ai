@@ -132,18 +132,20 @@ function catalogRows(markdown) {
   return result;
 }
 
-function findCatalog(markdown, { signup = 'all', category = 'all', query = '', limit = 25, checkedSince } = {}) {
+function findCatalog(markdown, { signup = 'all', category = 'all', query = '', limit = 25, checkedSince, reviewBefore } = {}) {
   if (!['all', ...signupGroups.values()].includes(signup) ||
       !['all', ...categories.values()].includes(category) ||
       typeof query !== 'string' || [...query].length > 100 ||
       !Number.isInteger(limit) || limit < 1 || limit > 100 ||
-      (checkedSince !== undefined && !validDate(checkedSince))) throw new Error('Invalid catalog filter');
+      (checkedSince !== undefined && !validDate(checkedSince)) ||
+      (reviewBefore !== undefined && (!validDate(reviewBefore) || checkedSince !== undefined))) throw new Error('Invalid catalog filter');
   const needle = query.trim().toLowerCase();
   const rows = catalogRows(markdown);
   const matches = rows.filter(row =>
     (signup === 'all' || row.signupAsListed === signup) &&
     (category === 'all' || row.category === category) &&
     (checkedSince === undefined || (row.sourceCheckedDate !== null && row.sourceCheckedDate >= checkedSince)) &&
+    (reviewBefore === undefined || row.sourceCheckedDate === null || row.sourceCheckedDate < reviewBefore) &&
     (!needle || [row.listingLabel, row.modelsText, row.limitsText]
       .some(value => value && value.toLowerCase().includes(needle))));
   return {
@@ -152,6 +154,7 @@ function findCatalog(markdown, { signup = 'all', category = 'all', query = '', l
     directoryRows: rows.length, matchedRows: matches.length,
     incompleteMatches: matches.filter(row => row.sourceStatus === 'incomplete-directory-row').length,
     checkedSince: checkedSince ?? null,
+    ...(reviewBefore !== undefined ? { reviewBefore } : {}),
     datedMatches: matches.filter(row => row.sourceCheckedDate !== null).length,
     truncated: matches.length > limit, rows: matches.slice(0, limit),
   };
@@ -162,16 +165,16 @@ function main(argv) {
     args: argv, strict: true, tokens: false, allowPositionals: false,
     options: {
       signup: { type: 'string' }, category: { type: 'string' },
-      query: { type: 'string' }, limit: { type: 'string' }, 'checked-since': { type: 'string' }, help: { type: 'boolean' },
+      query: { type: 'string' }, limit: { type: 'string' }, 'checked-since': { type: 'string' }, 'review-before': { type: 'string' }, help: { type: 'boolean' },
     },
   });
   if (values.help) {
-    console.log('Usage: node scripts/catalog-find.cjs [--signup all|no-signup-listed|signup-listed] [--category all|chat|media|voice|ide|api] [--query text] [--checked-since YYYY-MM-DD] [--limit 1..100]');
+    console.log('Usage: node scripts/catalog-find.cjs [--signup all|no-signup-listed|signup-listed] [--category all|chat|media|voice|ide|api] [--query text] [--checked-since YYYY-MM-DD | --review-before YYYY-MM-DD] [--limit 1..100]');
     return;
   }
   if (values.limit !== undefined && !/^[1-9][0-9]{0,2}$/.test(values.limit)) throw new Error('Invalid limit');
   const markdown = readLocalSnapshot(join(__dirname, '..', 'README.md'), { singleLink: true });
-  console.log(JSON.stringify(findCatalog(markdown, { ...values, checkedSince: values['checked-since'], limit: values.limit === undefined ? 25 : Number(values.limit) }), null, 2));
+  console.log(JSON.stringify(findCatalog(markdown, { ...values, checkedSince: values['checked-since'], reviewBefore: values['review-before'], limit: values.limit === undefined ? 25 : Number(values.limit) }), null, 2));
 }
 
 if (require.main === module) {
