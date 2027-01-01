@@ -193,8 +193,8 @@ This is a local review aid, not a claim that a service is free, available, secur
 ### AI IDEs
 | Link | Free Models | Limits |
 | --- | --- | --- |
-| [Rovo Dev Agents](https://www.atlassian.com/software/rovo-dev) |`claude sonnet 4`, `claude opus 4` because of beta program |20 M Claude‑4 Sonnet tokens / day|
-| [kiro.dev](https://kiro.dev) |`Gemini 2.5 flash/pro`||
+| [Rovo Dev Agents](https://www.atlassian.com/software/rovo-dev) | Atlassian developer assistant; specific free model IDs not verified | An activated site on a paid Jira plan includes 350 Rovo Dev credits per member each month, not a standalone free signup or a daily token grant. Free usage stops until the next cycle; paid Standard can bill extra usage. Atlassian plans to migrate the CLI and retire the standalone IDE; the final retirement date is not announced. [Billing](https://support.atlassian.com/subscriptions-and-billing/docs/how-billing-works-for-rovo-dev-standard/), [transition FAQ](https://www.atlassian.com/licensing/rovo-dev) (checked 2027-01-01). |
+| [kiro.dev](https://kiro.dev) | Individual Kiro Free: Claude Sonnet 4.5, Claude Haiku 4.5 and selected open-weight models | 50 credits a month for the individual Free plan, shared across supported interfaces, not 50 prompts or a separate API budget. Consumption varies by model and task. Official ACP-compatible IDEs are supported; Kiro Web requires a paid plan. Add-on purchases are unavailable on Free; the Pro trial is a separate upgrade. Routing requests outside native Kiro interfaces through third-party automation harnesses is not permitted. [Pricing and supported interfaces](https://kiro.dev/pricing/), [add-on rules](https://kiro.dev/docs/billing/add-on-credits/) (checked 2027-01-01). |
 
 ### Developer APIs & Platforms
 | Link | Free Models | Limits |

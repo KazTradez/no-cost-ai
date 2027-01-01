@@ -260,3 +260,26 @@ test('Perplexity distinguishes free account search from paid API and unverified 
   assert.match(entry.limitsText,/API is separately pay-as-you-go/);
   assert.ok(links.includes('https://www.perplexity.ai/help-center/en/articles/11187416-which-perplexity-subscription-plan-is-right-for-you'));
 });
+
+test('IDE discovery distinguishes Rovo Dev paid-site credit allowance from open beta access',()=>{
+  const {entry,links}=sourcedListing('Rovo Dev Agents','signup-listed','ide','2027-01-01');
+  assert.match(entry.limitsText,/paid Jira/);
+  assert.match(entry.limitsText,/350 Rovo Dev credits per member each month/);
+  assert.match(entry.limitsText,/stops until the next cycle/);
+  assert.match(entry.limitsText,/retirement.*date.*not announced/);
+  assert.ok(links.includes('https://www.atlassian.com/licensing/rovo-dev'));
+  assert.ok(links.includes('https://support.atlassian.com/subscriptions-and-billing/docs/how-billing-works-for-rovo-dev-standard/'));
+});
+
+test('Kiro Free has a shared work allowance, not paid trial credits or a third-party API budget',()=>{
+  const {entry,links}=sourcedListing('kiro.dev','signup-listed','ide','2027-01-01');
+  assert.match(entry.modelsText,/Sonnet 4\.5.*Haiku 4\.5/);
+  assert.match(entry.limitsText,/50 credits a month/);
+  assert.match(entry.limitsText,/not 50 prompts/);
+  assert.match(entry.limitsText,/Kiro Web requires a paid plan/);
+  assert.match(entry.limitsText,/Official ACP-compatible IDEs are supported/);
+  assert.match(entry.limitsText,/Add-on purchases are unavailable on Free/);
+  assert.match(entry.limitsText,/not permitted/);
+  assert.ok(links.includes('https://kiro.dev/pricing/'));
+  assert.ok(links.includes('https://kiro.dev/docs/billing/add-on-credits/'));
+});
