@@ -132,15 +132,20 @@ function catalogRows(markdown) {
   return result;
 }
 
-function findCatalog(markdown, { signup = 'all', category = 'all', query = '', limit = 25, checkedSince, reviewBefore } = {}) {
+function findCatalog(markdown, { signup = 'all', category = 'all', query = '', limit = 25, checkedSince, reviewBefore, offset = 0, expectedDigest } = {}) {
   if (!['all', ...signupGroups.values()].includes(signup) ||
       !['all', ...categories.values()].includes(category) ||
       typeof query !== 'string' || [...query].length > 100 ||
       !Number.isInteger(limit) || limit < 1 || limit > 100 ||
+      !Number.isSafeInteger(offset) || offset < 0 || offset > 1024 * 1024 ||
+      (expectedDigest !== undefined && (typeof expectedDigest !== 'string' || !/^[a-f0-9]{64}$/.test(expectedDigest))) ||
+      (offset > 0 && expectedDigest === undefined) ||
       (checkedSince !== undefined && !validDate(checkedSince)) ||
       (reviewBefore !== undefined && (!validDate(reviewBefore) || checkedSince !== undefined))) throw new Error('Invalid catalog filter');
   const needle = query.trim().toLowerCase();
   const rows = catalogRows(markdown);
+  const digest = createHash('sha256').update(markdown, 'utf8').digest('hex');
+  if (expectedDigest !== undefined && digest !== expectedDigest) throw new Error('Catalog snapshot changed; restart the review');
   const matches = rows.filter(row =>
     (signup === 'all' || row.signupAsListed === signup) &&
     (category === 'all' || row.category === category) &&
@@ -150,31 +155,40 @@ function findCatalog(markdown, { signup = 'all', category = 'all', query = '', l
       .some(value => value && value.toLowerCase().includes(needle))));
   return {
     schema: 'no-cost-ai.catalog-discovery.v1', caveat,
-    sourceDigestSha256: createHash('sha256').update(markdown, 'utf8').digest('hex'),
+    sourceDigestSha256: digest,
     directoryRows: rows.length, matchedRows: matches.length,
     incompleteMatches: matches.filter(row => row.sourceStatus === 'incomplete-directory-row').length,
     checkedSince: checkedSince ?? null,
     ...(reviewBefore !== undefined ? { reviewBefore } : {}),
     datedMatches: matches.filter(row => row.sourceCheckedDate !== null).length,
-    truncated: matches.length > limit, rows: matches.slice(0, limit),
+    offset,
+    nextOffset: offset + limit < matches.length ? offset + limit : null,
+    truncated: offset + limit < matches.length, rows: matches.slice(offset, offset + limit),
   };
 }
 
 function main(argv) {
-  const { values } = parseArgs({
-    args: argv, strict: true, tokens: false, allowPositionals: false,
+  const { values, tokens } = parseArgs({
+    args: argv, strict: true, tokens: true, allowPositionals: false,
     options: {
       signup: { type: 'string' }, category: { type: 'string' },
-      query: { type: 'string' }, limit: { type: 'string' }, 'checked-since': { type: 'string' }, 'review-before': { type: 'string' }, help: { type: 'boolean' },
+      query: { type: 'string' }, limit: { type: 'string' }, 'checked-since': { type: 'string' }, 'review-before': { type: 'string' }, offset: { type: 'string' }, 'expect-digest': { type: 'string' }, help: { type: 'boolean' },
     },
   });
+  const seen = new Set();
+  for (const token of tokens) {
+    if (token.kind !== 'option' || seen.has(token.name)) throw new Error('Repeated or unsupported option');
+    seen.add(token.name);
+  }
   if (values.help) {
-    console.log('Usage: node scripts/catalog-find.cjs [--signup all|no-signup-listed|signup-listed] [--category all|chat|media|voice|ide|api] [--query text] [--checked-since YYYY-MM-DD | --review-before YYYY-MM-DD] [--limit 1..100]');
+    if (seen.size !== 1) throw new Error('Use help on its own');
+    console.log('Usage: node scripts/catalog-find.cjs [--signup all|no-signup-listed|signup-listed] [--category all|chat|media|voice|ide|api] [--query text] [--checked-since YYYY-MM-DD | --review-before YYYY-MM-DD] [--limit 1..100] [--offset 0..1048576 --expect-digest sha256]');
     return;
   }
   if (values.limit !== undefined && !/^[1-9][0-9]{0,2}$/.test(values.limit)) throw new Error('Invalid limit');
+  if (values.offset !== undefined && !/^(0|[1-9][0-9]{0,6})$/.test(values.offset)) throw new Error('Invalid offset');
   const markdown = readLocalSnapshot(join(__dirname, '..', 'README.md'), { singleLink: true });
-  console.log(JSON.stringify(findCatalog(markdown, { ...values, checkedSince: values['checked-since'], reviewBefore: values['review-before'], limit: values.limit === undefined ? 25 : Number(values.limit) }), null, 2));
+  console.log(JSON.stringify(findCatalog(markdown, { ...values, checkedSince: values['checked-since'], reviewBefore: values['review-before'], offset: values.offset === undefined ? 0 : Number(values.offset), expectedDigest: values['expect-digest'], limit: values.limit === undefined ? 25 : Number(values.limit) }), null, 2));
 }
 
 if (require.main === module) {

@@ -309,6 +309,34 @@ test('CLI outputs the local review backlog and refuses conflicting date filters'
   const bad=spawnSync(process.execPath,[script,...args,'--checked-since','2026-01-01'],{encoding:'utf8',timeout:5000});
   assert.equal(bad.status,1); assert.equal(bad.stdout,'');
 });
+test('maintenance pages cover an unchanged snapshot without duplicates or omitted rows',()=>{
+  const filters={reviewBefore:'2026-12-31',limit:2};
+  const first=findCatalog(fixture,filters);
+  assert.equal(first.offset,0); assert.equal(first.nextOffset,2);
+  const next=findCatalog(fixture,{...filters,offset:first.nextOffset,expectedDigest:first.sourceDigestSha256});
+  const last=findCatalog(fixture,{...filters,offset:next.nextOffset,expectedDigest:first.sourceDigestSha256});
+  assert.deepEqual([...first.rows,...next.rows,...last.rows],findCatalog(fixture,{reviewBefore:'2026-12-31'}).rows);
+  assert.equal(last.nextOffset,null); assert.equal(last.truncated,false);
+  assert.equal(next.matchedRows,first.matchedRows);
+  assert.equal(next.incompleteMatches,first.incompleteMatches);
+  assert.throws(()=>findCatalog(fixture+'\n',{...filters,offset:2,expectedDigest:first.sourceDigestSha256}),/snapshot changed/);
+  for(const args of [{offset:2},{offset:-1},{offset:1.5},{offset:1048577},{expectedDigest:'wrong'}])
+    assert.throws(()=>findCatalog(fixture,args),/Invalid catalog filter/);
+});
+test('CLI resumes only a pinned local snapshot and refuses ambiguous options',()=>{
+  const script=join(__dirname,'..','scripts','catalog-find.cjs');
+  const run=args=>spawnSync(process.execPath,[script,...args],{encoding:'utf8',timeout:5000});
+  const args=['--review-before','2026-12-31','--limit','2'];
+  const first=JSON.parse(run(args).stdout);
+  const second=run([...args,'--offset','2','--expect-digest',first.sourceDigestSha256]);
+  assert.equal(second.status,0,second.stderr);
+  assert.equal(JSON.parse(second.stdout).offset,2);
+  assert.equal(JSON.parse(second.stdout).rows.length,2);
+  assert.notEqual(JSON.parse(second.stdout).rows[0].sourceLine,first.rows[0].sourceLine);
+  for(const bad of [['--offset','2'],['--offset','+2'],['--offset','02'],['--expect-digest','0'.repeat(64)],['--limit','3'],['--help']]){
+    const refused=run([...args,...bad]); assert.equal(refused.status,1); assert.equal(refused.stdout,'');
+  }
+});
 test('Fireworks training and limited pass coverage are not a general free inference entitlement',()=>{
   const {entry,links}=sourcedListing('fireworks.ai','signup-listed','api','2027-01-01');
   assert.match(entry.modelsText,/GLM 5\.3 Flash.*Inkling 2 Small/);
