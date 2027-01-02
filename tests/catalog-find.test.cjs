@@ -347,3 +347,11 @@ test('Fireworks training and limited pass coverage are not a general free infere
   assert.ok(links.includes('https://fireworks.ai/pricing'));
   assert.ok(links.includes('https://docs.fireworks.ai/firepass'));
 });
+
+test('an interrupted or truncated catalog header is not valid evidence of an empty table', () => {
+  const title = '| Link | Free Models | Limits |';
+  const prefix = ['## No Signup Required', '## Signup Required', '### Chat Interfaces', title].join('\n');
+  for (const tail of ['', '\n', '\n## Contributing', '\n### Voice & Music', '\nnotes', '\n' + title + '\n| --- | --- | --- |'])
+    assert.throws(() => findCatalog(prefix + tail), /Missing directory table separator/);
+  assert.equal(findCatalog(prefix + '\n| --- | --- | --- |').directoryRows, 0);
+});

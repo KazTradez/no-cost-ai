@@ -79,6 +79,12 @@ function catalogRows(markdown) {
   let signup = null, category = null, table = false;
   for (const [i, raw] of normalized.split('\n').entries()) {
     const line = raw.trim();
+    if (table === 'header') {
+      const divider = line.startsWith('|') ? cellsOf(line) : [];
+      if (divider.length !== 3 || !divider.every(cell => /^:?-{3,}:?$/.test(cell))) throw new Error('Missing directory table separator');
+      table = 'rows';
+      continue;
+    }
     if (/^## /.test(line)) {
       signup = signupGroups.get(line) || null;
       category = null;
@@ -107,11 +113,6 @@ function catalogRows(markdown) {
       continue;
     }
     if (!table) throw new Error('Directory row outside known table');
-    if (table === 'header') {
-      if (cells.length !== 3 || !cells.every(cell => /^:?-{3,}:?$/.test(cell))) throw new Error('Missing directory table separator');
-      table = 'rows';
-      continue;
-    }
     const links = extractDirectoryLinks(cells[0] || '');
     // Discontinued placeholder rows have no link; do not offer them as providers.
     if (!links.length) {
@@ -128,6 +129,7 @@ function catalogRows(markdown) {
       sourceCheckedDate: checkedDate(limit, incomplete),
     });
   }
+  if (table === 'header') throw new Error('Missing directory table separator');
   if (groupsSeen.size !== signupGroups.size) throw new Error('Directory signup groups missing');
   return result;
 }
