@@ -367,3 +367,13 @@ test('ElevenCreative free voice listing separates credit units and publishing ri
   assert.ok(links.includes('https://elevenlabs.io/pricing'));
   assert.ok(links.includes('https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform'));
 });
+
+test('Replicate is discoverable as a limited trial, not recurring free API capacity', () => {
+  const {entry, links} = sourcedListing('replicate.com','signup-listed','api','2027-01-02');
+  assert.match(entry.modelsText,/Try for Free collection/);
+  assert.match(entry.limitsText,/after the trial limit requires billing and purchased credit/);
+  assert.match(entry.limitsText,/no recurring free API quota is documented/);
+  assert.match(entry.limitsText,/not a hard spending cap/);
+  assert.ok(links.includes('https://replicate.com/collections/try-for-free'));
+  assert.ok(links.includes('https://replicate.com/docs/topics/billing/prepaid-credit'));
+});
