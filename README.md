@@ -188,7 +188,7 @@ This is a local review aid, not a claim that a service is free, available, secur
 ### Voice & Music
 | Link | Free Models | Limits |
 | --- | --- | --- |
-| [elevenlabs.io](https://elevenlabs.io) | Eleven v2/v3 TTS | ~10k chars/month |
+| [elevenlabs.io](https://elevenlabs.io) | ElevenCreative text to speech; specific free models not verified | Free includes 10,000 credits per month, not a guaranteed character count. Free generations cannot be used commercially; publishing free speech output requires title attribution. This is not a verified allowance for live agent calls. [Creative pricing](https://elevenlabs.io/pricing) and [publishing terms](https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform) (checked 2027-01-02). |
 | [stableaudio.com](https://stableaudio.com) | Stable Audio Open | Short clips, monthly cap |
 | [riffusion.com](https://www.riffusion.com) | Riffusion music | Limited generations |
 | [uberduck.ai](https://www.uberduck.ai) | Uberduck TTS | Credit based |

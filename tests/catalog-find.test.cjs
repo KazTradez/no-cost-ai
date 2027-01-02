@@ -355,3 +355,15 @@ test('an interrupted or truncated catalog header is not valid evidence of an emp
     assert.throws(() => findCatalog(prefix + tail), /Missing directory table separator/);
   assert.equal(findCatalog(prefix + '\n| --- | --- | --- |').directoryRows, 0);
 });
+
+test('ElevenCreative free voice listing separates credit units and publishing rights from live agent access', () => {
+  const {entry, links} = sourcedListing('elevenlabs.io','signup-listed','voice','2027-01-02');
+  assert.equal(entry.sourceCheckedDate,'2027-01-02');
+  assert.match(entry.modelsText,/specific free models not verified/);
+  assert.match(entry.limitsText,/10,000 credits per month, not a guaranteed character count/);
+  assert.match(entry.limitsText,/cannot be used commercially/);
+  assert.match(entry.limitsText,/requires title attribution/);
+  assert.match(entry.limitsText,/not a verified allowance for live agent calls/);
+  assert.ok(links.includes('https://elevenlabs.io/pricing'));
+  assert.ok(links.includes('https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform'));
+});
